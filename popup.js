@@ -1,7 +1,7 @@
-// Studocu Cleaner Pro v2.0 - Core Engine
+// Studocu Cleaner Pro v2.1 - Core Engine & AI Study Co-Pilot
 // Developed by Harilowji
 
-// DOM Elements
+// --- DOM Elements ---
 const statusText = document.getElementById('status-text');
 const statusBar = document.getElementById('status');
 const progressContainer = document.getElementById('progress-container');
@@ -9,9 +9,110 @@ const progressLabel = document.getElementById('progress-label');
 const progressPercent = document.getElementById('progress-percent');
 const progressBar = document.getElementById('progress-bar');
 
+// Downloader Elements
 const directDownloadBtn = document.getElementById('directDownloadBtn');
 const cleanPrintBtn = document.getElementById('cleanPrintBtn');
 const clearCookiesBtn = document.getElementById('clearCookiesBtn');
+const searchableToggle = document.getElementById('searchableToggle');
+
+// AI Elements
+const aiProviderSelect = document.getElementById('aiProvider');
+const apiKeyGroup = document.getElementById('apiKeyGroup');
+const apiKeyInput = document.getElementById('apiKeyInput');
+const getKeyLink = document.getElementById('getKeyLink');
+const aiSummarizeBtn = document.getElementById('aiSummarizeBtn');
+const aiQuizBtn = document.getElementById('aiQuizBtn');
+const aiCopyDocBtn = document.getElementById('aiCopyDocBtn');
+const aiResultBox = document.getElementById('aiResultBox');
+const aiResultTitle = document.getElementById('aiResultTitle');
+const aiResultContent = document.getElementById('aiResultContent');
+const copyAiResultBtn = document.getElementById('copyAiResultBtn');
+
+// Provider Metadata
+const PROVIDER_CONFIG = {
+    'gemini': {
+        url: 'https://aistudio.google.com/app/apikey',
+        hint: 'Lấy Gemini Key Miễn Phí ↗',
+        placeholder: 'Dán Gemini API Key (AIzaSy...)',
+        storageKey: 'gemini_api_key'
+    },
+    'groq': {
+        url: 'https://console.groq.com/keys',
+        hint: 'Lấy Groq Key Miễn Phí ↗',
+        placeholder: 'Dán Groq API Key (gsk_...)',
+        storageKey: 'groq_api_key'
+    },
+    'zero-key': {
+        url: '',
+        hint: '',
+        placeholder: '',
+        storageKey: ''
+    }
+};
+
+// --- Initialization & Tab Switching ---
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-tab');
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+
+        btn.classList.add('active');
+        const targetPanel = document.getElementById(targetId);
+        if (targetPanel) targetPanel.classList.add('active');
+    });
+});
+
+// Load saved settings & API keys
+chrome.storage.local.get(['ai_provider', 'gemini_api_key', 'groq_api_key', 'searchable_pdf'], (data) => {
+    if (data.searchable_pdf !== undefined && searchableToggle) {
+        searchableToggle.checked = data.searchable_pdf;
+    }
+    if (data.ai_provider && aiProviderSelect) {
+        aiProviderSelect.value = data.ai_provider;
+    }
+    updateAiProviderUI();
+});
+
+if (searchableToggle) {
+    searchableToggle.addEventListener('change', () => {
+        chrome.storage.local.set({ 'searchable_pdf': searchableToggle.checked });
+    });
+}
+
+// AI Provider Change Listener
+aiProviderSelect.addEventListener('change', () => {
+    const provider = aiProviderSelect.value;
+    chrome.storage.local.set({ 'ai_provider': provider });
+    updateAiProviderUI();
+});
+
+function updateAiProviderUI() {
+    const provider = aiProviderSelect.value;
+    const config = PROVIDER_CONFIG[provider];
+
+    if (provider === 'zero-key') {
+        apiKeyGroup.style.display = 'none';
+    } else {
+        apiKeyGroup.style.display = 'block';
+        getKeyLink.href = config.url;
+        getKeyLink.innerText = config.hint;
+        apiKeyInput.placeholder = config.placeholder;
+
+        chrome.storage.local.get([config.storageKey], (res) => {
+            apiKeyInput.value = res[config.storageKey] || '';
+        });
+    }
+}
+
+// Auto-save API Key on input
+apiKeyInput.addEventListener('input', () => {
+    const provider = aiProviderSelect.value;
+    const config = PROVIDER_CONFIG[provider];
+    if (config && config.storageKey) {
+        chrome.storage.local.set({ [config.storageKey]: apiKeyInput.value.trim() });
+    }
+});
 
 // Status & Progress Helpers
 function setStatus(msg, type = 'normal') {
@@ -39,6 +140,9 @@ function setButtonsDisabled(disabled) {
     if (directDownloadBtn) directDownloadBtn.disabled = disabled;
     if (cleanPrintBtn) cleanPrintBtn.disabled = disabled;
     if (clearCookiesBtn) clearCookiesBtn.disabled = disabled;
+    if (aiSummarizeBtn) aiSummarizeBtn.disabled = disabled;
+    if (aiQuizBtn) aiQuizBtn.disabled = disabled;
+    if (aiCopyDocBtn) aiCopyDocBtn.disabled = disabled;
 }
 
 // Check active tab
@@ -53,7 +157,7 @@ async function getActiveTab() {
     return tab;
 }
 
-// Convert image buffer/blob to JPEG bytes via Offscreen Canvas in Extension context
+// Convert image blob to JPEG bytes via Offscreen Canvas
 async function convertBlobToJpgBytes(blob, naturalWidth, naturalHeight) {
     const imgBitmap = await createImageBitmap(blob);
     const canvas = document.createElement('canvas');
@@ -71,7 +175,7 @@ async function convertBlobToJpgBytes(blob, naturalWidth, naturalHeight) {
 }
 
 // -------------------------------------------------------------
-// 1. DIRECT PDF DOWNLOAD (Auto-Scroller + Extension PDF Engine)
+// 1. DIRECT PDF DOWNLOAD (Auto-Scroller + Searchable Text Layer)
 // -------------------------------------------------------------
 directDownloadBtn.addEventListener('click', async () => {
     try {
@@ -80,10 +184,13 @@ directDownloadBtn.addEventListener('click', async () => {
         setStatus("Đang quét tài liệu & nạp các trang...", "processing");
         showProgress("Bắt đầu cuộn nạp trang...", 5);
 
-        // Step 1: Run in-page scraper to lazy-load and collect image sources
+        const isSearchable = searchableToggle ? searchableToggle.checked : true;
+
+        // Step 1: Scrape in page
         const results = await chrome.scripting.executeScript({
             target: { tabId: tab.id },
-            func: inPageScraperRunner
+            func: inPageScraperRunner,
+            args: [isSearchable]
         });
 
         const res = results && results[0] ? results[0].result : null;
@@ -99,12 +206,13 @@ directDownloadBtn.addEventListener('click', async () => {
         setStatus(`Tìm thấy ${pages.length} trang. Đang tải và ghép PDF...`, "processing");
         showProgress("Khởi tạo file PDF...", 35);
 
-        // Step 2: Assemble PDF using PDFLib inside Extension Context
+        // Step 2: Assemble PDF using PDFLib
         if (typeof PDFLib === 'undefined' || !PDFLib.PDFDocument) {
             throw new Error("Thư viện PDF-Lib chưa sẵn sàng.");
         }
 
         const pdfDoc = await PDFLib.PDFDocument.create();
+        const font = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
         let successCount = 0;
 
         for (let i = 0; i < pages.length; i++) {
@@ -114,7 +222,6 @@ directDownloadBtn.addEventListener('click', async () => {
             showProgress(`Đang xử lý trang ${pageNum}/${pages.length}...`, progress);
 
             try {
-                // Fetch image directly in extension context (no CORS restrictions with host_permissions)
                 const response = await fetch(page.src);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 
@@ -136,7 +243,6 @@ directDownloadBtn.addEventListener('click', async () => {
                         return pdfDoc.embedJpg(jpgBytes);
                     });
                 } else {
-                    // WebP or other formats: convert via canvas
                     const jpgBytes = await convertBlobToJpgBytes(blob, naturalWidth, naturalHeight);
                     embeddedImage = await pdfDoc.embedJpg(jpgBytes);
                 }
@@ -148,6 +254,28 @@ directDownloadBtn.addEventListener('click', async () => {
                     width: naturalWidth,
                     height: naturalHeight
                 });
+
+                // Embed Searchable Invisible Text Layer if available
+                if (isSearchable && page.textLines && page.textLines.length > 0) {
+                    for (const line of page.textLines) {
+                        try {
+                            const cleanText = line.text.replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").trim();
+                            if (!cleanText) continue;
+                            const fontSize = Math.max(8, Math.min(24, line.size || 12));
+                            const yCoord = Math.max(0, naturalHeight - line.y);
+
+                            pdfPage.drawText(cleanText, {
+                                x: Math.max(0, line.x),
+                                y: yCoord,
+                                size: fontSize,
+                                font: font,
+                                opacity: 0.001 // Invisible text for searchability (Ctrl+F & copy)
+                            });
+                        } catch (textErr) {
+                            // Silently ignore rare font glyph encoding errors
+                        }
+                    }
+                }
 
                 successCount++;
             } catch (err) {
@@ -165,7 +293,6 @@ directDownloadBtn.addEventListener('click', async () => {
         const downloadUrl = URL.createObjectURL(pdfBlob);
         const filename = `${title}.pdf`;
 
-        // Trigger download
         if (chrome.downloads && chrome.downloads.download) {
             await chrome.downloads.download({
                 url: downloadUrl,
@@ -185,7 +312,7 @@ directDownloadBtn.addEventListener('click', async () => {
         }
 
         showProgress("Tải hoàn tất!", 100);
-        setStatus(`Thành công! Đã xuất file PDF (${successCount}/${pages.length} trang).`, "normal");
+        setStatus(`Thành công! Đã xuất PDF (${successCount}/${pages.length} trang).`, "normal");
         setTimeout(hideProgress, 4000);
 
     } catch (e) {
@@ -196,16 +323,15 @@ directDownloadBtn.addEventListener('click', async () => {
     }
 });
 
-// In-Page Scraper: Auto-scrolls smoothly and extracts high-res image sources
-async function inPageScraperRunner() {
+// In-Page Scraper Runner
+async function inPageScraperRunner(isSearchable) {
     try {
         const title = (document.title || "Studocu_Document")
             .replace(/[\/\\:*?"<>|]/g, "_")
             .replace(/\s+/g, " ")
             .trim();
 
-        // 1. Auto-scroll with human-like jittering to trigger lazy-load
-        const scrollContainer = document.querySelector('#viewer-wrapper') || document.documentElement || document.body;
+        // 1. Auto-scroll with human-like jittering
         let lastHeight = 0;
         let noChangeCount = 0;
 
@@ -216,7 +342,7 @@ async function inPageScraperRunner() {
 
             if (currentHeight === lastHeight) {
                 noChangeCount++;
-                if (noChangeCount >= 4) break; // Reached bottom
+                if (noChangeCount >= 4) break;
             } else {
                 noChangeCount = 0;
             }
@@ -229,7 +355,7 @@ async function inPageScraperRunner() {
         window.scrollTo(0, 0);
         await new Promise(r => setTimeout(r, 400));
 
-        // 2. Scan all page containers
+        // 2. Scan page elements
         let pageNodes = Array.from(document.querySelectorAll('div[data-page-index]'));
         if (pageNodes.length === 0) {
             pageNodes = Array.from(document.querySelectorAll('.pf, .page'));
@@ -239,14 +365,13 @@ async function inPageScraperRunner() {
             return { success: false, error: "Không tìm thấy trang tài liệu nào trên trang này." };
         }
 
-        // 3. Extract image metadata
+        // 3. Extract metadata & text layer
         const pages = [];
         pageNodes.forEach((node, index) => {
             const img = node.querySelector('img.bi') || node.querySelector('img');
             if (!img || !img.src) return;
 
             let cleanSrc = img.src;
-            // Attempt to unblur CDN URLs if blur path exists
             if (cleanSrc.includes('/blurred/')) {
                 cleanSrc = cleanSrc.replace('/blurred/', '/');
             }
@@ -254,11 +379,30 @@ async function inPageScraperRunner() {
             const width = img.naturalWidth || node.clientWidth || 800;
             const height = img.naturalHeight || node.clientHeight || 1130;
 
+            const textLines = [];
+            if (isSearchable) {
+                const textNodes = node.querySelectorAll('.t, .pc span');
+                textNodes.forEach(t => {
+                    const str = t.innerText || t.textContent || '';
+                    if (str.trim().length > 0) {
+                        const rect = t.getBoundingClientRect();
+                        const nodeRect = node.getBoundingClientRect();
+                        textLines.push({
+                            text: str,
+                            x: Math.max(0, rect.left - nodeRect.left),
+                            y: Math.max(0, rect.top - nodeRect.top),
+                            size: parseFloat(window.getComputedStyle(t).fontSize) || 12
+                        });
+                    }
+                });
+            }
+
             pages.push({
                 index: index + 1,
                 src: cleanSrc,
                 width: width,
-                height: height
+                height: height,
+                textLines: textLines
             });
         });
 
@@ -318,7 +462,6 @@ async function runEnhancedCleanViewer() {
 
     document.body.classList.add('clean-mode-active');
 
-    // Floating toolbar
     const toolbar = document.createElement('div');
     toolbar.id = 'std-control-bar';
     toolbar.innerHTML = `
@@ -341,7 +484,6 @@ async function runEnhancedCleanViewer() {
         toolbar.remove();
     };
 
-    // Clean Container
     const viewerContainer = document.createElement('div');
     viewerContainer.id = 'clean-viewer-container';
 
@@ -391,7 +533,6 @@ async function runEnhancedCleanViewer() {
 
     document.body.appendChild(viewerContainer);
 
-    // Wait for cloned images to decode to prevent blank print pages
     const imgs = Array.from(viewerContainer.querySelectorAll('img'));
     await Promise.all(imgs.map(i => i.decode().catch(() => {})));
 
@@ -401,13 +542,12 @@ async function runEnhancedCleanViewer() {
 }
 
 // -------------------------------------------------------------
-// 3. TARGETED COOKIE CLEANER & UNBLUR
+// 3. TARGETED COOKIE CLEANER
 // -------------------------------------------------------------
 clearCookiesBtn.addEventListener('click', async () => {
     try {
-        setStatus("Đang quét và xóa cookies Studocu...", "processing");
+        setStatus("Đang xóa cookies Studocu...", "processing");
 
-        // Target only Studocu domains to prevent permission errors
         const [cCom, cVn] = await Promise.all([
             chrome.cookies.getAll({ domain: "studocu.com" }),
             chrome.cookies.getAll({ domain: "studocu.vn" })
@@ -434,3 +574,165 @@ clearCookiesBtn.addEventListener('click', async () => {
         setStatus("Lỗi: " + e.message, "error");
     }
 });
+
+// -------------------------------------------------------------
+// 4. AI STUDY CO-PILOT (Gemini 2.0 Flash & Groq Llama 3.3)
+// -------------------------------------------------------------
+
+// Extract raw text from active document
+async function extractDocumentText() {
+    const tab = await getActiveTab();
+    const results = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => {
+            const textNodes = document.querySelectorAll('.t, .pc span, [class*="text"]');
+            let fullText = "";
+            textNodes.forEach(t => {
+                const s = t.innerText || t.textContent || "";
+                if (s.trim()) fullText += s + " ";
+            });
+            return fullText.trim() || document.body.innerText.substring(0, 8000);
+        }
+    });
+
+    const text = results && results[0] ? results[0].result : "";
+    if (!text || text.length < 50) {
+        throw new Error("Không trích xuất được đủ văn bản từ trang này.");
+    }
+    return text;
+}
+
+// Call AI Model (Gemini / Groq)
+async function callAiApi(prompt, systemInstruction = "") {
+    const provider = aiProviderSelect.value;
+    const config = PROVIDER_CONFIG[provider];
+    
+    if (provider === 'zero-key') {
+        throw new Error("Chế độ Zero-Key không hỗ trợ gọi API trực tiếp. Vui lòng bấm 'Copy Văn Bản' để dán vào web AI.");
+    }
+
+    const key = apiKeyInput.value.trim();
+    if (!key) {
+        throw new Error(`Vui lòng nhập ${provider === 'gemini' ? 'Gemini' : 'Groq'} API Key.`);
+    }
+
+    if (provider === 'gemini') {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${key}`;
+        const resp = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{ parts: [{ text: (systemInstruction ? systemInstruction + "\n\n" : "") + prompt }] }]
+            })
+        });
+
+        if (!resp.ok) {
+            const errJson = await resp.json().catch(() => ({}));
+            throw new Error(`Lỗi Gemini (${resp.status}): ${errJson.error?.message || resp.statusText}`);
+        }
+
+        const data = await resp.json();
+        return data.candidates?.[0]?.content?.parts?.[0]?.text || "Không nhận được phản hồi từ AI.";
+    }
+
+    if (provider === 'groq') {
+        const url = 'https://api.groq.com/openai/v1/chat/completions';
+        const resp = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${key}`
+            },
+            body: JSON.stringify({
+                model: 'llama-3.3-70b-versatile',
+                messages: [
+                    ...(systemInstruction ? [{ role: 'system', content: systemInstruction }] : []),
+                    { role: 'user', content: prompt }
+                ],
+                temperature: 0.3
+            })
+        });
+
+        if (!resp.ok) {
+            const errJson = await resp.json().catch(() => ({}));
+            throw new Error(`Lỗi Groq (${resp.status}): ${errJson.error?.message || resp.statusText}`);
+        }
+
+        const data = await resp.json();
+        return data.choices?.[0]?.message?.content || "Không nhận được phản hồi từ Groq.";
+    }
+}
+
+// Display AI Results
+function displayAiResult(title, content) {
+    if (aiResultBox) aiResultBox.classList.remove('hidden');
+    if (aiResultTitle) aiResultTitle.innerText = title;
+    if (aiResultContent) aiResultContent.innerText = content;
+}
+
+// 1. Tóm tắt 5 phút
+aiSummarizeBtn.addEventListener('click', async () => {
+    try {
+        setButtonsDisabled(true);
+        setStatus("Đang đọc nội dung tài liệu...", "processing");
+
+        const docText = await extractDocumentText();
+        setStatus("AI đang tóm tắt tài liệu...", "processing");
+
+        const prompt = `Dưới đây là nội dung tài liệu học tập trích xuất từ Studocu:\n\n"""\n${docText.substring(0, 10000)}\n"""\n\nHãy tóm tắt nội dung tài liệu trên theo cấu trúc sau bằng Tiếng Việt:\n1. CHỦ ĐỀ CHÍNH & MỤC TIÊU HỌC TẬP\n2. 5 Ý CỐT LÕI QUAN TRỌNG NHẤT\n3. CÁC THUẬT NGỮ HOẶC CÔNG THỨC QUAN TRỌNG CẦN NHỚ`;
+
+        const summary = await callAiApi(prompt, "Bạn là trợ lý học tập xuất sắc, phân tích tài liệu cô đọng, dễ hiểu.");
+        displayAiResult("Tóm Tắt Cốt Lõi 5 Phút", summary);
+        setStatus("Đã hoàn tất tóm tắt!", "normal");
+    } catch (e) {
+        setStatus("Lỗi AI: " + e.message, "error");
+    } finally {
+        setButtonsDisabled(false);
+    }
+});
+
+// 2. Tạo 10 câu trắc nghiệm
+aiQuizBtn.addEventListener('click', async () => {
+    try {
+        setButtonsDisabled(true);
+        setStatus("Đang đọc tài liệu để tạo quiz...", "processing");
+
+        const docText = await extractDocumentText();
+        setStatus("AI đang tạo 10 câu trắc nghiệm...", "processing");
+
+        const prompt = `Dựa trên nội dung tài liệu sau:\n\n"""\n${docText.substring(0, 10000)}\n"""\n\nHãy tạo 10 câu hỏi trắc nghiệm ôn thi (mỗi câu có 4 đáp án A, B, C, D), có đáp án đúng và lời giải thích ngắn gọn bằng Tiếng Việt.`;
+
+        const quiz = await callAiApi(prompt, "Bạn là giảng viên đại học chuyên biên soạn đề thi trắc nghiệm khách quan.");
+        displayAiResult("Ngân Hàng 10 Câu Quiz Ôn Tập", quiz);
+        setStatus("Đã tạo xong bộ câu hỏi quiz!", "normal");
+    } catch (e) {
+        setStatus("Lỗi AI: " + e.message, "error");
+    } finally {
+        setButtonsDisabled(false);
+    }
+});
+
+// 3. Sao chép văn bản (Zero-Key)
+aiCopyDocBtn.addEventListener('click', async () => {
+    try {
+        setStatus("Đang trích xuất văn bản tài liệu...", "processing");
+        const docText = await extractDocumentText();
+        await navigator.clipboard.writeText(docText);
+
+        displayAiResult("Đã Sao Chép Văn Bản Vào Clipboard", `Đã copy thành công ${docText.length} ký tự!\n\n👉 Bạn hãy mở ChatGPT (chatgpt.com) hoặc Gemini Web (gemini.google.com), nhấn Ctrl + V để dán và yêu cầu AI giải đáp hoặc làm bài tập.`);
+        setStatus("Đã sao chép văn bản vào Clipboard!", "normal");
+    } catch (e) {
+        setStatus("Lỗi: " + e.message, "error");
+    }
+});
+
+// Copy Result Button
+if (copyAiResultBtn) {
+    copyAiResultBtn.addEventListener('click', async () => {
+        if (aiResultContent && aiResultContent.innerText) {
+            await navigator.clipboard.writeText(aiResultContent.innerText);
+            copyAiResultBtn.innerText = "Đã chép ✓";
+            setTimeout(() => { copyAiResultBtn.innerText = "Sao chép"; }, 2000);
+        }
+    });
+}
