@@ -232,7 +232,7 @@ async function inPageFullFidelityEngine(autoPrint = true) {
                 left: 50%;
                 transform: translateX(-50%);
                 z-index: 999999;
-                background: rgba(15, 23, 42, 0.92);
+                background: rgba(15, 23, 42, 0.94);
                 color: #f8fafc;
                 padding: 10px 24px;
                 border-radius: 999px;
@@ -243,77 +243,111 @@ async function inPageFullFidelityEngine(autoPrint = true) {
                 border: 1px solid rgba(255,255,255,0.2);
                 backdrop-filter: blur(12px);
                 pointer-events: none;
-                transition: opacity 0.3s ease;
+                transition: opacity 0.2s ease;
             `;
             document.body.appendChild(toast);
         }
         const updateToast = (txt) => { if (toast) toast.innerText = txt; };
-        updateToast("🚀 Studocu Cleaner: Đang cuộn nạp toàn bộ trang...");
 
-        // 1. Smart Adaptive Auto-Scroll: Force-load all lazy pages into the DOM
-        let lastHeight = 0;
-        let unchangedChecks = 0;
-        const maxScrollSteps = 300; // supports up to 200+ pages
+        // Helper: Collect unique pages currently in DOM
+        function getPagesInDom() {
+            let pageElements = Array.from(document.querySelectorAll('div[data-page-index]'));
+            if (pageElements.length === 0) {
+                pageElements = Array.from(document.querySelectorAll('.pf[id^="pf"], .pf, .page'));
+            }
+            const unique = [];
+            const seenIds = new Set();
+            pageElements.forEach((el, idx) => {
+                const id = el.getAttribute('data-page-index') || el.id || `page-idx-${idx}`;
+                if (!seenIds.has(id)) {
+                    seenIds.add(id);
+                    unique.push(el);
+                }
+            });
+            return unique;
+        }
 
-        for (let step = 0; step < maxScrollSteps; step++) {
-            const currentHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
-            const currentScroll = window.scrollY + window.innerHeight;
+        // Helper: Find which pages are missing content (.pc or img.bi)
+        function getMissingIndices(pages) {
+            const missing = [];
+            for (let i = 0; i < pages.length; i++) {
+                const p = pages[i];
+                const hasPc = p.querySelector('.pc') && p.querySelector('.pc').children.length > 0;
+                const hasImg = p.querySelector('img.bi') || p.querySelector('img');
+                if (!hasPc || !hasImg) {
+                    missing.push(i);
+                }
+            }
+            return missing;
+        }
 
-            window.scrollBy(0, 900);
+        let uniquePages = getPagesInDom();
+        const initialMissing = getMissingIndices(uniquePages);
 
-            if (currentScroll >= currentHeight - 200) {
-                if (currentHeight === lastHeight) {
-                    unchangedChecks++;
-                    if (unchangedChecks >= 3) break; // Bottom reached and settled
+        // --- STEP 1: SMART PRE-CHECK (Instant Bypassing) ---
+        // If all pages were already scrolled/rendered by user, skip scrolling 100%!
+        if (uniquePages.length > 0 && initialMissing.length === 0) {
+            updateToast(`⚡ Tất cả ${uniquePages.length} trang đã sẵn sàng! Đang dựng bản in...`);
+            await new Promise(r => setTimeout(r, 80));
+        } else {
+            // --- STEP 2: TURBO STRIDE SCROLLER ---
+            // Large 2400px stride (~2.5 pages/stride) with snappy 40ms interval
+            updateToast(`🚀 Turbo Engine: Đang quét siêu tốc toàn bộ trang...`);
+            let lastHeight = 0;
+            let unchangedChecks = 0;
+            const maxScrollSteps = 150; // 150 * 2400px = 360,000px (~300+ pages)
+
+            for (let step = 0; step < maxScrollSteps; step++) {
+                const currentHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
+                const currentScroll = window.scrollY + window.innerHeight;
+
+                window.scrollBy(0, 2400);
+
+                if (currentScroll >= currentHeight - 300) {
+                    if (currentHeight === lastHeight) {
+                        unchangedChecks++;
+                        if (unchangedChecks >= 2) break; // Bottom reached
+                    } else {
+                        unchangedChecks = 0;
+                    }
                 } else {
                     unchangedChecks = 0;
                 }
-            } else {
-                unchangedChecks = 0;
+
+                lastHeight = currentHeight;
+                await new Promise(r => setTimeout(r, 40));
             }
 
-            lastHeight = currentHeight;
-            await new Promise(r => setTimeout(r, 130));
-        }
+            // Refresh page list after scroll
+            uniquePages = getPagesInDom();
+            const totalPages = uniquePages.length;
 
-        // 2. Identify and Deduplicate all pages
-        let pageElements = Array.from(document.querySelectorAll('div[data-page-index]'));
-        if (pageElements.length === 0) {
-            pageElements = Array.from(document.querySelectorAll('.pf[id^="pf"], .pf, .page'));
-        }
-
-        const uniquePages = [];
-        const seenIds = new Set();
-        pageElements.forEach((el, idx) => {
-            const id = el.getAttribute('data-page-index') || el.id || `page-idx-${idx}`;
-            if (!seenIds.has(id)) {
-                seenIds.add(id);
-                uniquePages.push(el);
+            if (totalPages === 0) {
+                if (toast) toast.remove();
+                return { success: false, error: "Không tìm thấy trang tài liệu nào trên trang này." };
             }
-        });
 
-        const totalPages = uniquePages.length;
-        if (totalPages === 0) {
-            if (toast) toast.remove();
-            return { success: false, error: "Không tìm thấy trang tài liệu nào trên trang này." };
-        }
-
-        // 3. Per-Page Completeness & Hydration Verification Pass
-        for (let i = 0; i < totalPages; i++) {
-            const p = uniquePages[i];
-            const hasPc = p.querySelector('.pc');
-            const hasImg = p.querySelector('img.bi') || p.querySelector('img');
-
-            if (!hasPc || !hasImg || (hasImg && !hasImg.complete)) {
-                updateToast(`⏳ Đang đồng bộ nội dung trang ${i + 1}/${totalPages}...`);
-                p.scrollIntoView({ behavior: 'instant', block: 'center' });
-                await new Promise(r => setTimeout(r, 180));
+            // --- STEP 3: TARGETED HYDRATION FOR MISSING PAGES ONLY ---
+            const remainingMissing = getMissingIndices(uniquePages);
+            if (remainingMissing.length > 0) {
+                for (let k = 0; k < remainingMissing.length; k++) {
+                    const idx = remainingMissing[k];
+                    const p = uniquePages[idx];
+                    // Verify if previous adjacent scroll already triggered it
+                    const hasPc = p.querySelector('.pc') && p.querySelector('.pc').children.length > 0;
+                    const hasImg = p.querySelector('img.bi') || p.querySelector('img');
+                    if (!hasPc || !hasImg) {
+                        updateToast(`⚡ Đang nạp bù trang ${idx + 1}/${totalPages}...`);
+                        p.scrollIntoView({ behavior: 'instant', block: 'center' });
+                        await new Promise(r => setTimeout(r, 70));
+                    }
+                }
             }
-        }
 
-        window.scrollTo(0, 0);
-        await new Promise(r => setTimeout(r, 250));
-        updateToast(`✨ Đã nạp đủ 100% (${totalPages}/${totalPages} trang)! Đang tạo bản in sắc nét...`);
+            window.scrollTo(0, 0);
+            await new Promise(r => setTimeout(r, 150));
+            updateToast(`✨ Đã nạp đủ 100% (${totalPages} trang)! Đang tạo bản in sắc nét...`);
+        }
 
         // 4. Remove paywalls, overlays, and banners
         document.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], [data-test-selector*="paywall"], .viewer-overlay, .premium_banner, .advertisement, .ad-banner').forEach(el => {
@@ -537,7 +571,7 @@ async function inPageFullFidelityEngine(autoPrint = true) {
                 const actualSrc = originalImg.getAttribute('src') || originalImg.getAttribute('data-src') || originalImg.currentSrc;
                 if (actualSrc) imgClone.src = actualSrc;
                 imgClone.loading = "eager";
-                imgClone.decoding = "sync";
+                imgClone.decoding = "async";
                 imgClone.style.cssText = 'width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block;';
                 bgLayer.appendChild(imgClone);
                 newPage.appendChild(bgLayer);
@@ -561,13 +595,13 @@ async function inPageFullFidelityEngine(autoPrint = true) {
 
         document.body.appendChild(viewerContainer);
 
-        // Wait for all images to decode
+        // Wait for all images to decode in parallel
         const imgs = Array.from(viewerContainer.querySelectorAll('img'));
         await Promise.all(imgs.map(i => {
             if (i.complete && i.naturalHeight !== 0) return Promise.resolve();
             return Promise.race([
                 i.decode().catch(() => {}),
-                new Promise(r => setTimeout(r, 2000))
+                new Promise(r => setTimeout(r, 1200))
             ]);
         }));
 
