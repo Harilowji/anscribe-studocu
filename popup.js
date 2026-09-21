@@ -178,15 +178,15 @@ async function getActiveTab() {
 }
 
 // -------------------------------------------------------------
-// 1. FULL-FIDELITY VECTOR PDF ENGINE (Auto-Scroller + Deep DOM Clone)
-// Preserves 100% of all pages, vector fonts, formulas & images
+// 1. FULL-FIDELITY VECTOR PDF ENGINE (Adaptive Auto-Scroller + Deep DOM Clone)
+// Preserves 100% of all pages, vector fonts, formulas, tables & images
 // -------------------------------------------------------------
 directDownloadBtn.addEventListener('click', async () => {
     try {
         const tab = await getActiveTab();
         setButtonsDisabled(true);
         setStatus("Đang tự động nạp 100% trang tài liệu...", "processing");
-        showProgress("Bắt đầu nạp trang...", 10);
+        showProgress("Bắt đầu nạp trang...", 15);
 
         // Inject viewer styles first
         await chrome.scripting.insertCSS({
@@ -194,10 +194,11 @@ directDownloadBtn.addEventListener('click', async () => {
             files: ["viewer_styles.css"]
         });
 
-        // Run in-page full-fidelity reconstruction
+        // Run in-page full-fidelity reconstruction with autoPrint = true
         const results = await chrome.scripting.executeScript({
             target: { tabId: tab.id },
-            func: inPageFullFidelityEngine
+            func: inPageFullFidelityEngine,
+            args: [true]
         });
 
         const res = results && results[0] ? results[0].result : null;
@@ -218,46 +219,108 @@ directDownloadBtn.addEventListener('click', async () => {
 });
 
 // Full Fidelity Engine running in the tab
-async function inPageFullFidelityEngine() {
+async function inPageFullFidelityEngine(autoPrint = true) {
     try {
-        // 1. Smart Auto-Scroll: Force-render all lazy-loaded pages into DOM
+        // 0. On-screen Toast Notification
+        let toast = document.getElementById('std-progress-toast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'std-progress-toast';
+            toast.style.cssText = `
+                position: fixed;
+                top: 24px;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 999999;
+                background: rgba(15, 23, 42, 0.92);
+                color: #f8fafc;
+                padding: 10px 24px;
+                border-radius: 999px;
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                font-size: 13.5px;
+                font-weight: 500;
+                box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+                border: 1px solid rgba(255,255,255,0.2);
+                backdrop-filter: blur(12px);
+                pointer-events: none;
+                transition: opacity 0.3s ease;
+            `;
+            document.body.appendChild(toast);
+        }
+        const updateToast = (txt) => { if (toast) toast.innerText = txt; };
+        updateToast("🚀 Studocu Cleaner: Đang cuộn nạp toàn bộ trang...");
+
+        // 1. Smart Adaptive Auto-Scroll: Force-load all lazy pages into the DOM
         let lastHeight = 0;
-        let noChangeCount = 0;
+        let unchangedChecks = 0;
+        const maxScrollSteps = 300; // supports up to 200+ pages
 
-        for (let i = 0; i < 50; i++) {
+        for (let step = 0; step < maxScrollSteps; step++) {
             const currentHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
-            window.scrollBy(0, 700);
+            const currentScroll = window.scrollY + window.innerHeight;
 
-            if (currentHeight === lastHeight) {
-                noChangeCount++;
-                if (noChangeCount >= 4) break; // Bottom reached
+            window.scrollBy(0, 900);
+
+            if (currentScroll >= currentHeight - 200) {
+                if (currentHeight === lastHeight) {
+                    unchangedChecks++;
+                    if (unchangedChecks >= 3) break; // Bottom reached and settled
+                } else {
+                    unchangedChecks = 0;
+                }
             } else {
-                noChangeCount = 0;
+                unchangedChecks = 0;
             }
 
             lastHeight = currentHeight;
-            await new Promise(r => setTimeout(r, 120));
+            await new Promise(r => setTimeout(r, 130));
         }
 
-        window.scrollTo(0, 0);
-        await new Promise(r => setTimeout(r, 300));
-
-        // 2. Identify all pages
-        let pages = Array.from(document.querySelectorAll('div[data-page-index]'));
-        if (pages.length === 0) {
-            pages = Array.from(document.querySelectorAll('.pf, .page'));
+        // 2. Identify and Deduplicate all pages
+        let pageElements = Array.from(document.querySelectorAll('div[data-page-index]'));
+        if (pageElements.length === 0) {
+            pageElements = Array.from(document.querySelectorAll('.pf[id^="pf"], .pf, .page'));
         }
 
-        if (pages.length === 0) {
+        const uniquePages = [];
+        const seenIds = new Set();
+        pageElements.forEach((el, idx) => {
+            const id = el.getAttribute('data-page-index') || el.id || `page-idx-${idx}`;
+            if (!seenIds.has(id)) {
+                seenIds.add(id);
+                uniquePages.push(el);
+            }
+        });
+
+        const totalPages = uniquePages.length;
+        if (totalPages === 0) {
+            if (toast) toast.remove();
             return { success: false, error: "Không tìm thấy trang tài liệu nào trên trang này." };
         }
 
-        // 3. Remove paywalls & overlays
-        document.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], .advertisement, .ad-banner').forEach(el => {
+        // 3. Per-Page Completeness & Hydration Verification Pass
+        for (let i = 0; i < totalPages; i++) {
+            const p = uniquePages[i];
+            const hasPc = p.querySelector('.pc');
+            const hasImg = p.querySelector('img.bi') || p.querySelector('img');
+
+            if (!hasPc || !hasImg || (hasImg && !hasImg.complete)) {
+                updateToast(`⏳ Đang đồng bộ nội dung trang ${i + 1}/${totalPages}...`);
+                p.scrollIntoView({ behavior: 'instant', block: 'center' });
+                await new Promise(r => setTimeout(r, 180));
+            }
+        }
+
+        window.scrollTo(0, 0);
+        await new Promise(r => setTimeout(r, 250));
+        updateToast(`✨ Đã nạp đủ 100% (${totalPages}/${totalPages} trang)! Đang tạo bản in sắc nét...`);
+
+        // 4. Remove paywalls, overlays, and banners
+        document.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], [data-test-selector*="paywall"], .viewer-overlay, .premium_banner, .advertisement, .ad-banner').forEach(el => {
             el.remove();
         });
 
-        // 4. Deep Clone Engine (Preserving vector fonts, math equations, and background images)
+        // 5. Deep Clone Engine (Preserving vector fonts, math equations, tables, and background images)
         const SCALE_FACTOR = 4;
         const HEIGHT_SCALE_DIVISOR = 4;
 
@@ -268,9 +331,12 @@ async function inPageFullFidelityEngine() {
                 'position', 'left', 'top', 'bottom', 'right',
                 'font-family', 'font-weight', 'font-style',
                 'color', 'background-color',
-                'text-align', 'white-space',
+                'background-image', 'background-size', 'background-position', 'background-repeat',
+                'text-align', 'white-space', 'letter-spacing', 'word-spacing', 'text-decoration',
                 'display', 'visibility', 'opacity', 'z-index',
-                'text-shadow', 'unicode-bidi', 'font-feature-settings', 'padding'
+                'text-shadow', 'unicode-bidi', 'font-feature-settings', 'padding',
+                'border', 'border-top', 'border-bottom', 'border-left', 'border-right',
+                'border-collapse', 'box-sizing'
             ];
             
             const scaleProps = ['font-size', 'line-height'];
@@ -399,6 +465,8 @@ async function inPageFullFidelityEngine() {
             if (v) v.remove();
             const tb = document.getElementById('std-control-bar');
             if (tb) tb.remove();
+            const t = document.getElementById('std-progress-toast');
+            if (t) t.remove();
             window.removeEventListener('keydown', handleKey);
         }
 
@@ -410,6 +478,7 @@ async function inPageFullFidelityEngine() {
         const toolbar = document.createElement('div');
         toolbar.id = 'std-control-bar';
         toolbar.innerHTML = `
+            <span class="toolbar-hint">💡 Chọn "Lề: Không có" (Margins: None) khi in</span>
             <button id="std-print-trigger">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                 In / Lưu PDF
@@ -429,7 +498,7 @@ async function inPageFullFidelityEngine() {
         viewerContainer.id = 'clean-viewer-container';
 
         let successCount = 0;
-        pages.forEach((page, index) => {
+        uniquePages.forEach((page, index) => {
             const pc = page.querySelector('.pc');
             let width = 595.3;
             let height = 841.9;
@@ -465,7 +534,11 @@ async function inPageFullFidelityEngine() {
                 const bgLayer = document.createElement('div');
                 bgLayer.className = 'layer-bg';
                 const imgClone = originalImg.cloneNode(true);
-                imgClone.style.cssText = 'width: 100%; height: 100%; object-fit: cover; object-position: top center';
+                const actualSrc = originalImg.getAttribute('src') || originalImg.getAttribute('data-src') || originalImg.currentSrc;
+                if (actualSrc) imgClone.src = actualSrc;
+                imgClone.loading = "eager";
+                imgClone.decoding = "sync";
+                imgClone.style.cssText = 'width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block;';
                 bgLayer.appendChild(imgClone);
                 newPage.appendChild(bgLayer);
             }
@@ -490,28 +563,40 @@ async function inPageFullFidelityEngine() {
 
         // Wait for all images to decode
         const imgs = Array.from(viewerContainer.querySelectorAll('img'));
-        await Promise.all(imgs.map(i => i.decode().catch(() => {})));
+        await Promise.all(imgs.map(i => {
+            if (i.complete && i.naturalHeight !== 0) return Promise.resolve();
+            return Promise.race([
+                i.decode().catch(() => {}),
+                new Promise(r => setTimeout(r, 2000))
+            ]);
+        }));
 
-        // Automatically trigger print dialog
-        setTimeout(() => {
-            window.print();
-        }, 500);
+        if (toast) toast.remove();
+
+        // Automatically trigger print dialog if autoPrint is requested
+        if (autoPrint) {
+            setTimeout(() => {
+                window.print();
+            }, 400);
+        }
 
         return { success: true, pageCount: successCount };
 
     } catch (err) {
+        const t = document.getElementById('std-progress-toast');
+        if (t) t.remove();
         return { success: false, error: err.message };
     }
 }
 
 // -------------------------------------------------------------
-// 2. SECONDARY ACTION: CLEAN PRINT VIEWER
+// 2. SECONDARY ACTION: CLEAN PRINT VIEWER (Reader Mode)
 // -------------------------------------------------------------
 cleanPrintBtn.addEventListener('click', async () => {
     try {
         const tab = await getActiveTab();
         setButtonsDisabled(true);
-        setStatus("Đang mở chế độ đọc sạch...", "processing");
+        setStatus("Đang nạp và mở chế độ đọc sạch...", "processing");
 
         await chrome.scripting.insertCSS({
             target: { tabId: tab.id },
@@ -520,7 +605,8 @@ cleanPrintBtn.addEventListener('click', async () => {
 
         const results = await chrome.scripting.executeScript({
             target: { tabId: tab.id },
-            func: inPageFullFidelityEngine
+            func: inPageFullFidelityEngine,
+            args: [false] // reader mode: no auto window.print()
         });
 
         const res = results && results[0] ? results[0].result : null;

@@ -1,20 +1,20 @@
-# 📄 Studocu Cleaner Pro v2.1 (Bản Nâng Cấp Tối Thượng & AI Co-Pilot)
+# 📄 Studocu Cleaner Pro v2.2 (Full-Fidelity Vector Engine & AI Co-Pilot)
 
-> **Tiện ích mở rộng Chrome Manifest V3: Tự động cuộn nạp 100% trang, xuất PDF siêu nét hỗ trợ tìm kiếm (Searchable Ctrl+F & Copy), bypass làm mờ và tích hợp Trợ lý AI (Gemini 2.0 Flash / Groq Llama 3.3) hỗ trợ tóm tắt tài liệu & tạo đề ôn thi tức thì.**
+> **Tiện ích mở rộng Chrome Manifest V3: Nạp trọn vẹn 100% trang, bảo toàn nguyên vẹn chữ vector, công thức toán học và ảnh gốc, bypass paywall và tích hợp Trợ lý AI (Gemini 2.0 Flash / Groq Llama 3.3) hỗ trợ học tập.**
 
 ---
 
-## 🌟 Những Cải Tiến Vượt Trội Ở Bản Pro v2.1
+## 🌟 Những Cải Tiến Vượt Trội Ở Bản Pro v2.2
 
-| Tính năng | Bản Cũ v1.0 (Template) | Bản Pro v2.1 (Mới) |
+| Tính năng | Bản Cũ v1.0 (Template) | Bản Pro v2.2 (Mới) |
 |---|---|---|
-| **Cơ Chế Xuất PDF** | Dùng `window.print()` thủ công, dễ lệch lề, mất trang | **⚡ Xuất PDF Trực Tiếp**: Tự động ghép ảnh vào file `.pdf` chuẩn bằng `pdf-lib` và tải ngay về máy |
-| **Khả Năng Copy & Tìm Kiếm** | PDF chỉ là ảnh chết, không thể bôi đen copy chữ hay tìm kiếm | **🔍 Searchable PDF (Ctrl+F & Copy)**: Tự động nhúng lớp chữ tàng hình (Invisible Text Layer) đè lên trang, cho phép tìm kiếm và copy chữ 100% |
-| **Trợ Lý Học Tập AI** | Không có | **🤖 AI Study Co-Pilot**: Tích hợp Google Gemini 2.0 Flash & Groq Llama 3.3 giúp tóm tắt 5 phút và tạo 10 câu trắc nghiệm ôn thi |
+| **Độ Trọn Vẹn Tài Liệu** | Phải tự cuộn tay; dễ thiếu trang, mất chữ nếu mạng chậm | **⚡ Adaptive Hydration Scroller**: Tự động duyệt và kiểm tra từng trang (`data-page-index`), đảm bảo nạp đủ 100% trang không sót |
+| **Bảo Toàn Chữ & Công Thức** | Lớp chữ dễ vỡ hạt, font lỗi hoặc lệch lề khi in | **📐 Full-Vector Deep Clone**: Nhân bản chính xác lớp chữ vector (`.pc`, `.t`) với tỉ lệ font chuẩn, giữ trọn công thức toán, bảng biểu và ảnh nền (`img.bi`) |
+| **Chống Lỗi Trang Trắng** | In ngay khi ảnh chưa nạp xong gây trang trắng | **🖼️ Image Decode Sync**: Đồng bộ và giải mã toàn bộ ảnh (`img.decode()`) trước khi mở hộp thoại in |
+| **Trải Nghiệm Đọc & In** | Làm hỏng web gốc, in xong phải F5 tải lại trang | **🎛️ Floating Control Toolbar**: Thanh điều khiển nổi với nút **In/Lưu PDF** và **Thoát (ESC)** trở về web tức thì |
+| **Trợ Lý Học Tập AI** | Không có | **🤖 AI Study Co-Pilot**: Tích hợp Google Gemini 2.0 Flash & Groq Llama 3.3 giúp tóm tắt cốt lõi và tạo 10 câu trắc nghiệm ôn thi |
 | **Chế Độ Không Cần Key** | Không có | **📋 Zero-Key Mode**: 1-Click sao chép toàn bộ văn bản tài liệu để dán vào ChatGPT / Gemini Web |
-| **Nạp Trang (Lazy Load)** | Người dùng phải tự tay cuộn chuột | **📜 Smart Auto-Scroller**: Cuộn trang ngẫu nhiên mô phỏng người thật (Anti-Cloudflare), nạp đủ 100% trang |
-| **Trải Nghiệm Clean Viewer** | In xong làm hỏng web gốc, phải F5 | **🎛️ Floating Toolbar**: Thanh điều khiển nổi với nút **In lại** và nút **Thoát trở về web** |
-| **Giao Diện Popup** | Cơ bản | **💎 Modern Dark Theme**: Giao diện thẻ Tab chuyên nghiệp, hiển thị tiến trình % realtime |
+| **Giao Diện & Chủ Đề** | Đơn điệu, không tùy biến | **🎨 Multi-Theme Engine**: 4 bộ giao diện cao cấp (Emerald Scholar, Electric Cyan, Warm Paper, Nordic Minimal) |
 
 ---
 
@@ -34,28 +34,34 @@
 
 ---
 
-## 📖 Hướng Dẫn Sử Dụng Chi Tiết
+## 📖 Hướng Dẫn Sử Dụng & Mẹo In PDF Đẹp Nhất
 
-### 1. 📄 Tab Tải File (Downloader)
-* **⚡ Xuất File PDF Trực Tiếp (Khuyên Dùng):**
-  * Tự động cuộn nạp toàn bộ trang tài liệu.
-  * Xuất file PDF sắc nét với tùy chọn **"Nhúng lớp chữ tìm kiếm (Ctrl+F & Copy)"**.
-  * File PDF tải về có thể bôi đen chữ, copy sang Word và bấm `Ctrl + F` tìm kiếm như tài liệu số thông thường!
-* **🖨️ Chế Độ In Sạch (Clean Viewer):**
-  * Làm sạch giao diện web Studocu, ẩn quảng cáo và mở hộp thoại in.
-  * Có thanh công cụ nổi góc trên bên phải để bấm **In lại** hoặc **Thoát chế độ sạch** (không cần F5 trang web).
-* **🧹 Bypass Mờ & Reset Cookies:**
-  * Xóa nhanh cookies định danh của Studocu để lấy lại phiên duyệt đọc thử tài liệu.
+### 1. 📄 Tab Tải Tài Liệu (Downloader)
+* **⚡ Tạo file PDF đầy đủ (Full Vector):**
+  * Tiện ích sẽ hiển thị thanh thông báo tiến trình trên màn hình.
+  * Tự động cuộn qua tất cả các trang, kích hoạt nạp nội dung (hydration) cho từng trang.
+  * Tái tạo cấu trúc hai lớp: Lớp ảnh nền gốc + Lớp chữ vector (Searchable & Copyable).
+  * Tự động mở hộp thoại in của trình duyệt.
+* **💡 Lưu ý quan trọng khi lưu PDF trong Chrome:**
+  * **Máy in đích (Destination):** Chọn `Save as PDF` (Lưu dưới dạng PDF).
+  * **Lề (Margins):** Chọn `None` (Không có) để trang in khít 1:1 chuẩn A4.
+  * **Tùy chọn khác (Options):** Tích chọn `Background graphics` (Đồ họa nền) để hiển thị trọn vẹn màu sắc và ảnh nền.
+* **🖨️ Chế Độ Đọc Sạch:**
+  * Dọn sạch toàn bộ banner, quảng cáo và bảng thông báo nâng cấp.
+  * Hiển thị tài liệu liền mạch trên nền tối êm mắt, có thanh công cụ nổi góc trên bên phải.
+  * Bấm `ESC` để thoát về giao diện web gốc mà không cần tải lại trang.
+* **🧹 Làm Mới Phiên (Reset Cookies):**
+  * Xóa nhanh cookies định danh phiên khách của Studocu để mở lại lượt đọc thử.
 
 ### 2. 🤖 Tab Trợ Lý AI (AI Study Co-Pilot)
 * **Cách 1: Dùng API Key (Tự Động 100% - Miễn Phí)**
   * Chọn **Google Gemini 2.0 Flash** hoặc **Groq (Llama 3.3 70B)**.
-  * Bấm vào link *"Lấy Key Miễn Phí"* để lấy API key dán vào ô (Key được lưu an toàn trong máy bạn).
-  * Bấm **⚡ Tóm Tắt 5 Phút**: Nhận ngay bản tóm tắt ý chính và công thức cốt lõi.
-  * Bấm **🎯 Tạo 10 Câu Quiz**: AI tự động tạo đề thi trắc nghiệm 4 phương án kèm đáp án giải thích để bạn tự kiểm tra kiến thức.
+  * Bấm vào link *"Nhận Key miễn phí ↗"* để lấy API key (Key lưu cục bộ trên máy bạn).
+  * Bấm **Tóm tắt cốt lõi**: Trích xuất chủ đề, 5 luận điểm chính và công thức quan trọng.
+  * Bấm **Tạo đề ôn thi**: Biên soạn 10 câu trắc nghiệm 4 lựa chọn kèm đáp án giải thích.
 * **Cách 2: Chế Độ Zero-Key (Không Cần API Key)**
-  * Chọn **📋 Không Cần Key (Zero-Key Thủ Công)**.
-  * Bấm **📋 Copy Văn Bản (Zero-Key)**: Toàn bộ nội dung tài liệu sẽ được copy vào Clipboard.
+  * Chọn **Zero-Key (Thủ công, không cần API Key)**.
+  * Bấm **Chép văn bản**: Toàn bộ nội dung tài liệu sẽ được copy vào Clipboard.
   * Mở [ChatGPT](https://chatgpt.com) hoặc [Gemini Web](https://gemini.google.com), nhấn `Ctrl + V` để đặt câu hỏi.
 
 ---
@@ -65,13 +71,11 @@
 ```text
 studocu-cleaner-pro/
 ├── manifest.json         # Cấu hình Manifest V3 chuẩn Chrome Web Store
-├── popup.html            # Giao diện thẻ Tab Dark Theme cao cấp
-├── popup.css             # Thiết kế hiện đại với hiệu ứng glassmorphism
-├── popup.js              # Bộ điều khiển trung tâm, Searchable PDF & AI Engine
-├── viewer_styles.css     # CSS chế độ in sạch & Thanh công cụ nổi
-├── custom_style.css      # Content script chống làm mờ & ẩn banner paywall
-├── libs/
-│   └── pdf-lib.min.js    # Thư viện thuần JavaScript đóng gói PDF tại Client
+├── popup.html            # Giao diện thẻ Tab & Multi-theme Switcher
+├── popup.css             # Thiết kế hiện đại phong cách Linear/Raycast
+├── popup.js              # Bộ điều khiển trung tâm, Adaptive Scroller, DOM Cloner & AI
+├── viewer_styles.css     # CSS chế độ in sạch & Thanh điều khiển nổi
+├── custom_style.css      # Content script chống làm mờ & ẩn paywall
 └── assets/
     ├── icon16.png        # Icon 16x16
     ├── icon48.png        # Icon 48x48
@@ -82,9 +86,9 @@ studocu-cleaner-pro/
 
 ## 🔒 An Toàn & Bảo Mật Tuyệt Đối
 
-* **100% Client-side Processing:** Xử lý ảnh và đóng gói PDF hoàn toàn trên máy tính của bạn.
-* **Bảo mật API Key:** Key được lưu cục bộ trong `chrome.storage.local`, không gửi về máy chủ trung gian.
-* **Quyền hạn rõ ràng:** Chỉ kết nối tới Studocu, CDN CloudFront và API AI chính thống.
+* **100% Client-side Processing:** Xử lý DOM và dựng bản in hoàn toàn cục bộ trên máy tính.
+* **Bảo mật API Key:** Key được lưu trong `chrome.storage.local`, không bao giờ gửi về máy chủ thứ ba.
+* **Quyền hạn tối giản:** Chỉ kích hoạt khi người dùng bấm nút trên trang Studocu.
 
 ---
 
