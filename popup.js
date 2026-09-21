@@ -221,7 +221,7 @@ function toSafeAsciiText(str) {
         .trim();
 }
 
-// Concurrency-limited asset fetcher (downloads 4 pages in parallel)
+// Concurrency-limited asset fetcher (downloads 4 pages in parallel with retry)
 async function fetchPageAssetsInParallel(pages, concurrency = 4, onProgress) {
     const fetchedResults = new Array(pages.length);
     let completed = 0;
@@ -230,15 +230,28 @@ async function fetchPageAssetsInParallel(pages, concurrency = 4, onProgress) {
         const batch = pages.slice(i, i + concurrency);
         await Promise.all(batch.map(async (page, batchIndex) => {
             const index = i + batchIndex;
-            try {
-                const response = await fetch(page.src);
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const blob = await response.blob();
+            let blob = null;
+
+            // Attempt fetch with 1 automatic retry on failure
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const response = await fetch(page.src);
+                    if (response.ok) {
+                        blob = await response.blob();
+                        break;
+                    }
+                } catch (err) {
+                    if (attempt === 0) await new Promise(r => setTimeout(r, 300));
+                }
+            }
+
+            if (blob) {
                 fetchedResults[index] = { ...page, blob };
-            } catch (err) {
-                console.warn(`Lỗi tải ảnh trang ${index + 1}:`, err);
+            } else {
+                console.warn(`Không thể tải ảnh trang ${index + 1}`);
                 fetchedResults[index] = null;
             }
+
             completed++;
             if (onProgress) onProgress(completed, pages.length);
         }));
@@ -341,7 +354,7 @@ directDownloadBtn.addEventListener('click', async () => {
                         const safeText = toSafeAsciiText(line.text);
                         if (!safeText) continue;
                         const fontSize = Math.max(8, Math.min(24, line.size || 12));
-                        const yCoord = Math.max(0, naturalHeight - line.y);
+                        const yCoord = Math.max(0, naturalHeight - line.y - fontSize);
 
                         pdfPage.drawText(safeText, {
                             x: Math.max(0, line.x),
@@ -403,9 +416,10 @@ directDownloadBtn.addEventListener('click', async () => {
 async function inPageScraperRunner(isSearchable) {
     try {
         const title = (document.title || "Studocu_Document")
+            .replace(/\s*[-–|•]\s*Studocu.*$/i, '')
             .replace(/[\/\\:*?"<>|]/g, "_")
             .replace(/\s+/g, " ")
-            .trim();
+            .trim() || "Studocu_Document";
 
         // 1. Auto-scroll with human-like jittering
         let lastHeight = 0;
@@ -476,17 +490,24 @@ async function inPageScraperRunner(isSearchable) {
 
             const textLines = [];
             if (isSearchable) {
-                const textNodes = node.querySelectorAll('.t, .pc span, [class*="text"]');
+                let textNodes = Array.from(node.querySelectorAll('.t'));
+                if (textNodes.length === 0) {
+                    textNodes = Array.from(node.querySelectorAll('.pc > div, .pf > div'));
+                }
+
+                const nodeRect = node.getBoundingClientRect();
+                const scaleX = nodeRect.width > 0 ? (width / nodeRect.width) : 1;
+                const scaleY = nodeRect.height > 0 ? (height / nodeRect.height) : 1;
+
                 textNodes.forEach(t => {
                     const str = t.innerText || t.textContent || '';
                     if (str.trim().length > 0) {
                         const rect = t.getBoundingClientRect();
-                        const nodeRect = node.getBoundingClientRect();
                         textLines.push({
                             text: str,
-                            x: Math.max(0, rect.left - nodeRect.left),
-                            y: Math.max(0, rect.top - nodeRect.top),
-                            size: parseFloat(window.getComputedStyle(t).fontSize) || 12
+                            x: Math.max(0, (rect.left - nodeRect.left) * scaleX),
+                            y: Math.max(0, (rect.top - nodeRect.top) * scaleY),
+                            size: (parseFloat(window.getComputedStyle(t).fontSize) || 12) * scaleY
                         });
                     }
                 });
