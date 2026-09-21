@@ -219,9 +219,9 @@ directDownloadBtn.addEventListener('click', async () => {
 });
 
 // Full Fidelity Engine running in the tab
+// Full Fidelity Engine running in the tab - Based on Proven Original Engine with Precision Table & Coordinate Fixes
 async function inPageFullFidelityEngine(autoPrint = true) {
     try {
-        // 0. On-screen Toast Notification
         let toast = document.getElementById('std-progress-toast');
         if (!toast) {
             toast = document.createElement('div');
@@ -249,243 +249,263 @@ async function inPageFullFidelityEngine(autoPrint = true) {
         }
         const updateToast = (txt) => { if (toast) toast.innerText = txt; };
 
-        // Helper: Collect unique pages currently in DOM
-        function getPagesInDom() {
-            let pageElements = Array.from(document.querySelectorAll('div[data-page-index]'));
-            if (pageElements.length === 0) {
-                pageElements = Array.from(document.querySelectorAll('.pf[id^="pf"], .pf, .page'));
+        // 1. Collect pages currently in DOM
+        let pages = Array.from(document.querySelectorAll('div[data-page-index]'));
+        if (pages.length === 0) {
+            pages = Array.from(document.querySelectorAll('.pf[id^="pf"], .pf, .page'));
+        }
+
+        if (pages.length === 0) {
+            if (toast) toast.remove();
+            alert("⚠️ Không tìm thấy trang nào.\n(Hãy cuộn chuột xuống để web tải nội dung tài liệu trước khi bấm tải!)");
+            return { success: false, error: "Không tìm thấy trang tài liệu." };
+        }
+
+        // 2. Safe hydration for missing pages without ever jumping back to 0
+        const missing = [];
+        for (let i = 0; i < pages.length; i++) {
+            const p = pages[i];
+            const hasPc = p.querySelector('.pc') && p.querySelector('.pc').children.length > 0;
+            const hasImg = p.querySelector('img.bi') || p.querySelector('img');
+            if (!hasPc || !hasImg) missing.push(p);
+        }
+
+        if (missing.length > 0) {
+            updateToast(`⚡ Đang nạp đủ ${pages.length} trang tài liệu...`);
+            for (let i = 0; i < missing.length; i++) {
+                missing[i].scrollIntoView({ behavior: 'instant', block: 'center' });
+                await new Promise(r => setTimeout(r, 80));
             }
-            const unique = [];
-            const seenIds = new Set();
-            pageElements.forEach((el, idx) => {
-                const id = el.getAttribute('data-page-index') || el.id || `page-idx-${idx}`;
-                if (!seenIds.has(id)) {
-                    seenIds.add(id);
-                    unique.push(el);
+            // CRITICAL: We NEVER call window.scrollTo(0, 0) because that triggers Studocu to unmount pages!
+        }
+
+        updateToast(`✨ Đang xử lý ${pages.length} trang bản in sắc nét...`);
+        await new Promise(r => setTimeout(r, 100));
+
+        // 3. The Proven Deep Clone Engine (with Precision Table Coordinate Fix)
+        const SCALE_FACTOR = 4;
+        const HEIGHT_SCALE_DIVISOR = 4;
+
+        function copyComputedStyle(source, target, scaleFactor, shouldScaleHeight = false, shouldScaleWidth = false, heightScaleDivisor = 4, widthScaleDivisor = 4, shouldScaleMargin = false, marginScaleDivisor = 4) {
+            const computedStyle = window.getComputedStyle(source);
+            
+            const normalProps = [
+                'position',
+                'font-family', 'font-weight', 'font-style',
+                'color', 'background-color',
+                'text-align', 'white-space',
+                'display', 'visibility', 'opacity', 'z-index',
+                'text-shadow', 'unicode-bidi', 'font-feature-settings', 'padding'
+            ];
+            
+            // CRITICAL FIX: Scale left, top, bottom, right by scaleFactor so tables and columns NEVER float outside!
+            const posScaleProps = ['left', 'top', 'bottom', 'right'];
+            const scaleProps = ['font-size', 'line-height'];
+            let styleString = '';
+            
+            normalProps.forEach(prop => {
+                const value = computedStyle.getPropertyValue(prop);
+                if (value && value !== 'none' && value !== 'auto' && value !== 'normal') {
+                    styleString += `${prop}: ${value} !important; `;
                 }
             });
-            return unique;
-        }
 
-        // Helper: Find which pages are missing content (.pc or img.bi)
-        function getMissingIndices(pages) {
-            const missing = [];
-            for (let i = 0; i < pages.length; i++) {
-                const p = pages[i];
-                const hasPc = p.querySelector('.pc') && p.querySelector('.pc').children.length > 0;
-                const hasImg = p.querySelector('img.bi') || p.querySelector('img');
-                if (!hasPc || !hasImg) {
-                    missing.push(i);
+            posScaleProps.forEach(prop => {
+                const value = computedStyle.getPropertyValue(prop);
+                if (value && value !== 'auto' && value !== 'none') {
+                    const numValue = parseFloat(value);
+                    if (!isNaN(numValue) && numValue !== 0) {
+                        const unit = value.replace(numValue.toString(), '');
+                        styleString += `${prop}: ${numValue / scaleFactor}${unit} !important; `;
+                    } else {
+                        styleString += `${prop}: ${value} !important; `;
+                    }
+                }
+            });
+            
+            const widthValue = computedStyle.getPropertyValue('width');
+            if (widthValue && widthValue !== 'none' && widthValue !== 'auto') {
+                if (shouldScaleWidth) {
+                    const numValue = parseFloat(widthValue);
+                    if (!isNaN(numValue) && numValue > 0) {
+                        const unit = widthValue.replace(numValue.toString(), '');
+                        styleString += `width: ${numValue / widthScaleDivisor}${unit} !important; `;
+                    } else {
+                        styleString += `width: ${widthValue} !important; `;
+                    }
+                } else {
+                    styleString += `width: ${widthValue} !important; `;
                 }
             }
-            return missing;
-        }
-
-        // Helper: Detect total document pages from page counter/inputs in Studocu UI
-        function detectTotalDocPages() {
-            try {
-                const pageInputs = document.querySelectorAll('input[type="number"], input[max]');
-                for (const inp of pageInputs) {
-                    const max = parseInt(inp.getAttribute('max'));
-                    if (max && max > 0 && max < 1000) return max;
+            
+            const heightValue = computedStyle.getPropertyValue('height');
+            if (heightValue && heightValue !== 'none' && heightValue !== 'auto') {
+                if (shouldScaleHeight) {
+                    const numValue = parseFloat(heightValue);
+                    if (!isNaN(numValue) && numValue > 0) {
+                        const unit = heightValue.replace(numValue.toString(), '');
+                        styleString += `height: ${numValue / heightScaleDivisor}${unit} !important; `;
+                    } else {
+                        styleString += `height: ${heightValue} !important; `;
+                    }
+                } else {
+                    styleString += `height: ${heightValue} !important; `;
                 }
-                const counterRegex = /(\d+)\s*(?:\/|-|\bof\b)\s*(\d+)/i;
-                const candidates = document.querySelectorAll('span, div, p');
-                for (const el of candidates) {
-                    if (el.children.length === 0 && el.innerText && el.innerText.length < 20) {
-                        const m = el.innerText.match(counterRegex);
-                        if (m) {
-                            const total = parseInt(m[2]);
-                            if (total && total > 1 && total < 1000) return total;
+            }
+            
+            ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'].forEach(prop => {
+                const value = computedStyle.getPropertyValue(prop);
+                if (value && value !== 'auto') {
+                    const numValue = parseFloat(value);
+                    if (!isNaN(numValue)) {
+                        if (shouldScaleMargin && numValue !== 0) {
+                            const unit = value.replace(numValue.toString(), '');
+                            styleString += `${prop}: ${numValue / marginScaleDivisor}${unit} !important; `;
+                        } else {
+                            styleString += `${prop}: ${value} !important; `;
                         }
                     }
                 }
-            } catch (_) {}
-            return 0;
-        }
-
-        let uniquePages = getPagesInDom();
-        const initialMissing = getMissingIndices(uniquePages);
-        const detectedTotal = detectTotalDocPages();
-        const isAlreadyAtBottom = (window.scrollY + window.innerHeight >= (document.documentElement.scrollHeight || document.body.scrollHeight) - 350);
-
-        // --- STEP 1: SMART PRE-CHECK (Instant Bypassing) ---
-        // Only skip scrolling if user has reached bottom OR all detected pages are already in DOM and hydrated!
-        const isFullyPreloaded = (detectedTotal > 0 && uniquePages.length >= detectedTotal && initialMissing.length === 0) ||
-                                 (isAlreadyAtBottom && uniquePages.length > 0 && initialMissing.length === 0);
-
-        if (isFullyPreloaded) {
-            updateToast(`⚡ Tất cả ${uniquePages.length} trang đã sẵn sàng! Đang dựng bản in...`);
-            await new Promise(r => setTimeout(r, 80));
-        } else {
-            // --- STEP 2: TURBO STRIDE SCROLLER ---
-            // Large 2400px stride (~2.5 pages/stride) with snappy 40ms interval
-            updateToast(`🚀 Turbo Engine: Đang quét siêu tốc toàn bộ trang...`);
-            let lastHeight = 0;
-            let unchangedChecks = 0;
-            const maxScrollSteps = 150; // 150 * 2400px = 360,000px (~300+ pages)
-
-            for (let step = 0; step < maxScrollSteps; step++) {
-                const currentHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
-                const currentScroll = window.scrollY + window.innerHeight;
-
-                window.scrollBy(0, 2400);
-
-                if (currentScroll >= currentHeight - 300) {
-                    if (currentHeight === lastHeight) {
-                        unchangedChecks++;
-                        if (unchangedChecks >= 2) break; // Bottom reached
-                    } else {
-                        unchangedChecks = 0;
-                    }
-                } else {
-                    unchangedChecks = 0;
-                }
-
-                lastHeight = currentHeight;
-                await new Promise(r => setTimeout(r, 40));
-            }
-
-            // Refresh page list after scroll
-            uniquePages = getPagesInDom();
-            const totalPages = uniquePages.length;
-
-            if (totalPages === 0) {
-                if (toast) toast.remove();
-                return { success: false, error: "Không tìm thấy trang tài liệu nào trên trang này." };
-            }
-
-            // --- STEP 3: TARGETED HYDRATION FOR MISSING PAGES ONLY ---
-            const remainingMissing = getMissingIndices(uniquePages);
-            if (remainingMissing.length > 0) {
-                for (let k = 0; k < remainingMissing.length; k++) {
-                    const idx = remainingMissing[k];
-                    const p = uniquePages[idx];
-                    // Verify if previous adjacent scroll already triggered it
-                    const hasPc = p.querySelector('.pc') && p.querySelector('.pc').children.length > 0;
-                    const hasImg = p.querySelector('img.bi') || p.querySelector('img');
-                    if (!hasPc || !hasImg) {
-                        updateToast(`⚡ Đang nạp bù trang ${idx + 1}/${totalPages}...`);
-                        p.scrollIntoView({ behavior: 'instant', block: 'center' });
-                        await new Promise(r => setTimeout(r, 70));
-                    }
-                }
-            }
-
-            window.scrollTo(0, 0);
-            await new Promise(r => setTimeout(r, 150));
-            updateToast(`✨ Đã nạp đủ 100% (${totalPages} trang)! Đang tạo bản in sắc nét...`);
-        }
-
-        // 4. Pre-Measurement & Capture Phase (BEFORE modifying DOM or hiding anything)
-        // While all pages are fully active, visible, and rendered in DOM:
-        const pagesData = [];
-        for (let idx = 0; idx < uniquePages.length; idx++) {
-            const page = uniquePages[idx];
-            const pf = page.querySelector('.pf') || page;
-            const pc = page.querySelector('.pc');
-
-            // 4.1 Measure Page Dimensions with multiple reliable fallbacks
-            let w = 0;
-            let h = 0;
-            
-            // Priority 1: Computed style of pf
-            if (pf) {
-                const s = window.getComputedStyle(pf);
-                w = parseFloat(s.width) || 0;
-                h = parseFloat(s.height) || 0;
-            }
-            // Priority 2: Computed style of page
-            if (w <= 50 || h <= 50) {
-                const s = window.getComputedStyle(page);
-                w = parseFloat(s.width) || 0;
-                h = parseFloat(s.height) || 0;
-            }
-            // Priority 3: BoundingClientRect
-            if (w <= 50 || h <= 50) {
-                const r = (pf || page).getBoundingClientRect();
-                if (r.width > 50 && r.height > 50) {
-                    w = r.width;
-                    h = r.height;
-                }
-            }
-            // Priority 4: offsetWidth / offsetHeight
-            if (w <= 50 || h <= 50) {
-                const targetEl = pf || page;
-                if (targetEl.offsetWidth > 50 && targetEl.offsetHeight > 50) {
-                    w = targetEl.offsetWidth;
-                    h = targetEl.offsetHeight;
-                }
-            }
-            // Fallback: Standard A4 (595.3 x 841.9 pt / px)
-            if (w <= 50 || h <= 50) {
-                w = 595.3;
-                h = 841.9;
-            }
-
-            // 4.2 Capture Background Image
-            let bgSrc = '';
-            const origImg = page.querySelector('img.bi') || page.querySelector('img') || (pf ? (pf.querySelector('img.bi') || pf.querySelector('img')) : null);
-            if (origImg) {
-                bgSrc = origImg.getAttribute('src') || origImg.getAttribute('data-src') || origImg.currentSrc || origImg.src || '';
-            }
-            if (!bgSrc) {
-                const biDiv = page.querySelector('.bi, [class*="bg-image"], [style*="background-image"]');
-                if (biDiv) {
-                    const bgMatch = window.getComputedStyle(biDiv).backgroundImage.match(/url\(["']?(.*?)["']?\)/);
-                    if (bgMatch && bgMatch[1]) bgSrc = bgMatch[1];
-                }
-            }
-
-            // 4.3 Capture PC Transform & Dimensions
-            let pcTransform = '';
-            let pcTransformOrigin = '';
-            let pcW = '';
-            let pcH = '';
-            if (pc) {
-                const pcStyle = window.getComputedStyle(pc);
-                pcTransform = pc.style.transform || pc.style.webkitTransform || pcStyle.transform || pcStyle.webkitTransform || '';
-                pcTransformOrigin = pc.style.transformOrigin || pc.style.webkitTransformOrigin || pcStyle.transformOrigin || pcStyle.webkitTransformOrigin || '0 0';
-                pcW = pcStyle.width;
-                pcH = pcStyle.height;
-            }
-
-            pagesData.push({
-                pageIndex: idx,
-                pf,
-                pc,
-                width: Math.round(w * 10) / 10,
-                height: Math.round(h * 10) / 10,
-                bgSrc,
-                pcTransform,
-                pcTransformOrigin,
-                pcW,
-                pcH
             });
+            
+            scaleProps.forEach(prop => {
+                const value = computedStyle.getPropertyValue(prop);
+                if (value && value !== 'none' && value !== 'auto' && value !== 'normal') {
+                    const numValue = parseFloat(value);
+                    if (!isNaN(numValue) && numValue !== 0) {
+                        const unit = value.replace(numValue.toString(), '');
+                        styleString += `${prop}: ${numValue / scaleFactor}${unit} !important; `;
+                    } else {
+                        styleString += `${prop}: ${value} !important; `;
+                    }
+                }
+            });
+            
+            const transformOrigin = computedStyle.getPropertyValue('transform-origin');
+            if (transformOrigin) {
+                styleString += `transform-origin: ${transformOrigin} !important; -webkit-transform-origin: ${transformOrigin} !important; `;
+            }
+            
+            styleString += 'overflow: visible !important; max-width: none !important; max-height: none !important; clip: auto !important; clip-path: none !important; ';
+            target.style.cssText += styleString;
         }
 
-        // 5. Remove paywalls, overlays, and banners
+        function deepCloneWithStyles(element, scaleFactor, heightScaleDivisor, depth = 0) {
+            const clone = element.cloneNode(false);
+            const hasTextClass = element.classList && element.classList.contains('t');
+            const hasUnderscoreClass = element.classList && element.classList.contains('_');
+            
+            const shouldScaleMargin = element.tagName === 'SPAN' && 
+                                       element.classList && 
+                                       element.classList.contains('_') &&
+                                       Array.from(element.classList).some(cls => /^_(?:\d+[a-z]*|[a-z]+\d*)$/i.test(cls));
+            
+            copyComputedStyle(element, clone, scaleFactor, hasTextClass, hasUnderscoreClass, heightScaleDivisor, 4, shouldScaleMargin, scaleFactor);
+            
+            if (element.classList && element.classList.contains('pc')) {
+                clone.style.setProperty('transform', 'none', 'important');
+                clone.style.setProperty('-webkit-transform', 'none', 'important');
+                clone.style.setProperty('overflow', 'visible', 'important');
+                clone.style.setProperty('max-width', 'none', 'important');
+                clone.style.setProperty('max-height', 'none', 'important');
+                clone.style.setProperty('background-color', 'transparent', 'important');
+                clone.style.setProperty('background', 'transparent', 'important');
+            }
+            
+            if (element.childNodes.length === 1 && element.childNodes[0].nodeType === 3) {
+                clone.textContent = element.textContent;
+            } else {
+                element.childNodes.forEach(child => {
+                    if (child.nodeType === 1) {
+                        clone.appendChild(deepCloneWithStyles(child, scaleFactor, heightScaleDivisor, depth + 1));
+                    } else if (child.nodeType === 3) {
+                        clone.appendChild(child.cloneNode(true));
+                    }
+                });
+            }
+            return clone;
+        }
+
+        // 4. Remove paywalls, overlays, and banners
         document.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], [data-test-selector*="paywall"], .viewer-overlay, .premium_banner, .advertisement, .ad-banner').forEach(el => {
             el.remove();
         });
 
-        // 6. Ensure all document stylesheets and font-faces are preserved globally in head
-        document.querySelectorAll('style, link[rel="stylesheet"]').forEach(s => {
-            if (!document.head.contains(s)) {
-                try {
-                    document.head.appendChild(s.cloneNode(true));
-                } catch (_) {}
-            }
-        });
-
-        // 7. Clean existing viewer container if any
+        // 5. Clean existing viewer container if any
         const existingViewer = document.getElementById('clean-viewer-container');
         if (existingViewer) existingViewer.remove();
         const existingToolbar = document.getElementById('std-control-bar');
         if (existingToolbar) existingToolbar.remove();
 
-        // 8. Activate Clean Mode (AFTER measuring is complete!)
+        // 6. Build document container using original proven structure
+        const viewerContainer = document.createElement('div');
+        viewerContainer.id = 'clean-viewer-container';
+
+        let successCount = 0;
+        pages.forEach((page, index) => {
+            const pc = page.querySelector('.pc');
+            let width = 595.3; // Fallback A4
+            let height = 841.9;
+
+            if (pc) {
+                const pcStyle = window.getComputedStyle(pc);
+                const pcWidth = parseFloat(pcStyle.width);
+                const pcHeight = parseFloat(pcStyle.height);
+                if (!isNaN(pcWidth) && pcWidth > 50 && !isNaN(pcHeight) && pcHeight > 50) {
+                    width = pcWidth;
+                    height = pcHeight;
+                } else {
+                    const rect = pc.getBoundingClientRect();
+                    if (rect.width > 50 && rect.height > 50) {
+                        width = rect.width;
+                        height = rect.height;
+                    }
+                }
+            }
+
+            const newPage = document.createElement('div');
+            newPage.className = 'std-page';
+            newPage.id = `page-${index + 1}`;
+            newPage.setAttribute('data-page-number', index + 1);
+            newPage.style.width = width + 'px';
+            newPage.style.height = height + 'px';
+
+            // Layer 1: Background Image (Tables, vectors, lines)
+            const originalImg = page.querySelector('img.bi') || page.querySelector('img');
+            if (originalImg) {
+                const bgLayer = document.createElement('div');
+                bgLayer.className = 'layer-bg';
+                const imgClone = originalImg.cloneNode(true);
+                const actualSrc = originalImg.getAttribute('src') || originalImg.getAttribute('data-src') || originalImg.currentSrc || originalImg.src;
+                if (actualSrc) imgClone.src = actualSrc;
+                imgClone.style.cssText = 'width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block;';
+                imgClone.loading = 'eager';
+                imgClone.decoding = 'async';
+                bgLayer.appendChild(imgClone);
+                newPage.appendChild(bgLayer);
+            }
+
+            // Layer 2: Text Layer (Native deep clone with fixed coordinates)
+            const originalPc = page.querySelector('.pc');
+            if (originalPc) {
+                const textLayer = document.createElement('div');
+                textLayer.className = 'layer-text';
+                const pcClone = deepCloneWithStyles(originalPc, SCALE_FACTOR, HEIGHT_SCALE_DIVISOR);
+                
+                // Hide background images inside pcClone so they don't cover layer-bg
+                pcClone.querySelectorAll('img').forEach(img => img.style.display = 'none');
+                
+                textLayer.appendChild(pcClone);
+                newPage.appendChild(textLayer);
+            }
+
+            viewerContainer.appendChild(newPage);
+            successCount++;
+        });
+
+        // 7. Activate clean mode and append viewer
         document.body.classList.add('clean-mode-active');
+        document.body.appendChild(viewerContainer);
 
         // Floating Toolbar
         function closeCleanViewer() {
@@ -522,126 +542,12 @@ async function inPageFullFidelityEngine(autoPrint = true) {
         document.getElementById('std-print-trigger').onclick = () => window.print();
         document.getElementById('std-close-trigger').onclick = closeCleanViewer;
 
-        // 9. Build Pixel-Perfect Dual-Layer Document Container
-        const viewerContainer = document.createElement('div');
-        viewerContainer.id = 'clean-viewer-container';
-
-        let successCount = 0;
-        pagesData.forEach((data, index) => {
-            const newPage = document.createElement('div');
-            newPage.className = 'std-page';
-            newPage.id = `page-${index + 1}`;
-            newPage.setAttribute('data-clean-page', index + 1);
-            newPage.style.width = data.width + 'px';
-            newPage.style.height = data.height + 'px';
-            newPage.style.position = 'relative';
-            newPage.style.overflow = 'hidden';
-            newPage.style.backgroundColor = 'white';
-
-            // LAYER 1: Background Image (z-index: 1)
-            // Preserves table borders, vector lines, formulas and diagrams
-            if (data.bgSrc) {
-                const bgLayer = document.createElement('div');
-                bgLayer.className = 'layer-bg';
-                
-                const bgImg = document.createElement('img');
-                bgImg.src = data.bgSrc;
-                bgImg.loading = 'eager';
-                bgImg.decoding = 'async';
-                bgImg.alt = '';
-                
-                bgLayer.appendChild(bgImg);
-                newPage.appendChild(bgLayer);
-            }
-
-            // LAYER 2: Native Text & Math Layer (z-index: 10, transparent background)
-            // Preserves 100% native DOM text nodes, fonts, matrices, and kerning
-            if (data.pc) {
-                const textLayer = document.createElement('div');
-                textLayer.className = 'layer-text';
-                
-                // Clone native pc element
-                const pcClone = data.pc.cloneNode(true);
-
-                // Strip any paywalls, overlays, ads inside pcClone
-                pcClone.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], [data-test-selector*="paywall"], .viewer-overlay, .premium_banner, .advertisement, .ad-banner').forEach(el => el.remove());
-
-                // Remove blur classes and filters
-                pcClone.querySelectorAll('.blurred, .blurred-page, [class*="blur"]').forEach(el => {
-                    el.classList.remove('blurred', 'blurred-page');
-                    el.style.filter = 'none';
-                    el.style.webkitFilter = 'none';
-                });
-
-                // Remove background images from inside pcClone to prevent double rendering or covering layer-bg
-                pcClone.querySelectorAll('img.bi, img').forEach(img => {
-                    const isBg = img.classList.contains('bi') || (data.bgSrc && img.getAttribute('src') === data.bgSrc);
-                    if (isBg) {
-                        img.remove();
-                    } else {
-                        // Embedded formula or diagram image
-                        const actualSrc = img.getAttribute('src') || img.getAttribute('data-src') || img.currentSrc;
-                        if (actualSrc) img.src = actualSrc;
-                        img.loading = 'eager';
-                        img.decoding = 'async';
-                    }
-                });
-
-                // CRITICAL: Ensure pcClone is transparent so layer-bg shines through
-                pcClone.style.backgroundColor = 'transparent';
-                pcClone.style.background = 'transparent';
-
-                // CRITICAL: Preserve exact original transform, transform-origin, and dimensions
-                if (data.pcTransform && data.pcTransform !== 'none') {
-                    pcClone.style.transform = data.pcTransform;
-                    pcClone.style.webkitTransform = data.pcTransform;
-                    pcClone.style.transformOrigin = data.pcTransformOrigin || '0 0';
-                    pcClone.style.webkitTransformOrigin = data.pcTransformOrigin || '0 0';
-                }
-                if (data.pcW && data.pcW !== 'auto' && parseFloat(data.pcW) > 0) {
-                    pcClone.style.width = data.pcW;
-                }
-                if (data.pcH && data.pcH !== 'auto' && parseFloat(data.pcH) > 0) {
-                    pcClone.style.height = data.pcH;
-                }
-
-                textLayer.appendChild(pcClone);
-                newPage.appendChild(textLayer);
-            } else if (data.pf) {
-                // If no .pc found, clone pf directly into text layer
-                const textLayer = document.createElement('div');
-                textLayer.className = 'layer-text';
-                const pfClone = data.pf.cloneNode(true);
-                pfClone.querySelectorAll('img.bi').forEach(img => img.remove());
-                pfClone.style.backgroundColor = 'transparent';
-                pfClone.style.background = 'transparent';
-                textLayer.appendChild(pfClone);
-                newPage.appendChild(textLayer);
-            }
-
-            viewerContainer.appendChild(newPage);
-            successCount++;
-        });
-
-        document.body.appendChild(viewerContainer);
-
-        // 10. Wait for all images to decode in parallel
-        const imgs = Array.from(viewerContainer.querySelectorAll('img'));
-        await Promise.all(imgs.map(i => {
-            if (i.complete && i.naturalHeight !== 0) return Promise.resolve();
-            return Promise.race([
-                i.decode().catch(() => {}),
-                new Promise(r => setTimeout(r, 1200))
-            ]);
-        }));
-
         if (toast) toast.remove();
 
-        // 11. Automatically trigger print dialog if autoPrint is requested
         if (autoPrint) {
             setTimeout(() => {
                 window.print();
-            }, 400);
+            }, 600);
         }
 
         return { success: true, pageCount: successCount };
