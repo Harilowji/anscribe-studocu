@@ -70,8 +70,31 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     });
 });
 
+// --- Theme Switcher Logic ---
+function applyTheme(themeName) {
+    const validTheme = ['emerald', 'cyan', 'amber', 'nordic'].includes(themeName) ? themeName : 'emerald';
+    document.documentElement.setAttribute('data-theme', validTheme);
+    document.querySelectorAll('.theme-dot').forEach(dot => {
+        if (dot.getAttribute('data-theme') === validTheme) {
+            dot.classList.add('active');
+        } else {
+            dot.classList.remove('active');
+        }
+    });
+}
+
+document.querySelectorAll('.theme-dot').forEach(dot => {
+    dot.addEventListener('click', () => {
+        const theme = dot.getAttribute('data-theme');
+        applyTheme(theme);
+        chrome.storage.local.set({ 'app_theme': theme });
+    });
+});
+
 // Load Settings from Storage
-chrome.storage.local.get(['ai_provider', 'gemini_api_key', 'groq_api_key', 'searchable_pdf', 'last_active_tab'], (data) => {
+chrome.storage.local.get(['ai_provider', 'gemini_api_key', 'groq_api_key', 'searchable_pdf', 'last_active_tab', 'app_theme'], (data) => {
+    applyTheme(data.app_theme || 'emerald');
+
     if (data.searchable_pdf !== undefined && searchableToggle) {
         searchableToggle.checked = data.searchable_pdf;
     }

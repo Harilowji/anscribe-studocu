@@ -1,21 +1,85 @@
-/* Studocu Cleaner - Clean, Human-Engineered UI
-   Style: Minimalist, Functional, Ergonomic (Linear / Raycast aesthetic) */
+/* Studocu Cleaner - Multi-Theme Modern Aesthetic Engine
+   Themes: Emerald Scholar (Default), Electric Cyan, Warm Paper, Nordic Minimal
+   Developed by Harilowji */
 
-:root {
-  --bg: #0b0f19;
-  --surface: #121826;
-  --surface-raised: #1a2234;
-  --surface-hover: #222d44;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-focus: #3b82f6;
-  --text: #f1f5f9;
-  --text-muted: #8492a6;
-  --text-dim: #627285;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
+/* --- THEME 1: EMERALD SCHOLAR (Default - Obsidian & Academic Readwise) --- */
+:root, [data-theme="emerald"] {
+  --bg: #070d0b;
+  --surface: #0e1713;
+  --surface-raised: #14231d;
+  --surface-hover: #1c3229;
+  --border: rgba(52, 211, 153, 0.12);
+  --border-focus: #10b981;
+  --text: #ecfdf5;
+  --text-muted: #85aa99;
+  --text-dim: #4d7060;
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-contrast: #ffffff;
   --success: #10b981;
   --warning: #f59e0b;
   --danger: #ef4444;
+}
+
+/* --- THEME 2: ELECTRIC CYAN (Studocu Signature Aqua) --- */
+[data-theme="cyan"] {
+  --bg: #050b12;
+  --surface: #0c1624;
+  --surface-raised: #122238;
+  --surface-hover: #192f4e;
+  --border: rgba(56, 189, 248, 0.12);
+  --border-focus: #0ea5e9;
+  --accent: #0284c7;
+  --accent-hover: #0369a1;
+  --accent-contrast: #ffffff;
+  --text: #f0f9ff;
+  --text-muted: #7ca3be;
+  --text-dim: #486a82;
+  --success: #06b6d4;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+}
+
+/* --- THEME 3: WARM PAPER (Espresso Amber & Kindle Reader) --- */
+[data-theme="amber"] {
+  --bg: #110e0c;
+  --surface: #1a1512;
+  --surface-raised: #26201b;
+  --surface-hover: #332b24;
+  --border: rgba(245, 158, 11, 0.12);
+  --border-focus: #f59e0b;
+  --accent: #d97706;
+  --accent-hover: #b45309;
+  --accent-contrast: #ffffff;
+  --text: #fef3c7;
+  --text-muted: #a69888;
+  --text-dim: #6e6254;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+}
+
+/* --- THEME 4: NORDIC MINIMAL (Raycast / Vercel High-Contrast B&W) --- */
+[data-theme="nordic"] {
+  --bg: #050505;
+  --surface: #111111;
+  --surface-raised: #1c1c1c;
+  --surface-hover: #292929;
+  --border: rgba(255, 255, 255, 0.12);
+  --border-focus: #ffffff;
+  --accent: #ffffff;
+  --accent-hover: #e2e8f0;
+  --accent-contrast: #000000;
+  --text: #f8fafc;
+  --text-muted: #94a3b8;
+  --text-dim: #64748b;
+  --success: #22c55e;
+  --warning: #eab308;
+  --danger: #ef4444;
+}
+
+/* Global Tokens */
+:root {
   --radius: 8px;
   --radius-sm: 6px;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
@@ -28,6 +92,7 @@
   box-sizing: border-box;
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 body {
@@ -57,7 +122,7 @@ header {
   height: 28px;
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -75,6 +140,43 @@ header {
   font-size: 11px;
   color: var(--text-dim);
   display: block;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Theme Switcher Dots */
+.theme-picker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 3px 6px;
+  border-radius: 14px;
+}
+
+.theme-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  outline: none;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.theme-dot:hover {
+  transform: scale(1.25);
+}
+
+.theme-dot.active {
+  transform: scale(1.15);
+  box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 2.5px var(--text);
 }
 
 .version-badge {
@@ -113,7 +215,6 @@ header {
   padding: 6px 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all 0.15s ease;
 }
 
 .tab-btn:hover {
@@ -122,7 +223,7 @@ header {
 
 .tab-btn.active {
   background: var(--surface-raised);
-  color: #fff;
+  color: var(--text);
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
@@ -146,7 +247,6 @@ header {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
   outline: none;
 }
 
@@ -162,7 +262,7 @@ header {
   align-items: center;
   gap: 12px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
   padding: 10px 14px;
   margin-bottom: 10px;
   text-align: left;
@@ -185,7 +285,7 @@ header {
 
 .btn-text small {
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.75);
+  opacity: 0.8;
   font-weight: 400;
 }
 
@@ -262,7 +362,6 @@ header {
   bottom: 0;
   background-color: var(--surface-raised);
   border: 1px solid var(--border);
-  transition: 0.2s;
   border-radius: 16px;
 }
 
@@ -285,7 +384,7 @@ input:checked + .slider {
 
 input:checked + .slider:before {
   transform: translateX(12px);
-  background-color: #ffffff;
+  background-color: var(--accent-contrast);
 }
 
 /* AI Config Card */
@@ -326,11 +425,7 @@ input:checked + .slider:before {
 
 .text-link {
   font-size: 10.5px;
-  color: #60a5fa;
-  text-decoration: none;
-}
-
-.text-link:hover {
+  color: var(--text-muted);
   text-decoration: underline;
 }
 
@@ -343,7 +438,6 @@ input:checked + .slider:before {
   border-radius: var(--radius-sm);
   font-size: 12px;
   outline: none;
-  transition: border-color 0.15s;
 }
 
 .select-input:focus, .text-input:focus {
@@ -421,7 +515,7 @@ input:checked + .slider:before {
   padding: 10px;
   font-size: 11.5px;
   line-height: 1.5;
-  color: #cbd5e1;
+  color: var(--text);
   max-height: 160px;
   overflow-y: auto;
   white-space: pre-wrap;
@@ -462,7 +556,6 @@ input:checked + .slider:before {
   width: 0%;
   background: var(--accent);
   border-radius: 4px;
-  transition: width 0.2s ease;
 }
 
 /* Status Bar & Footer */
