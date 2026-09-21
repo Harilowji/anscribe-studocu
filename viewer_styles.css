@@ -4,7 +4,7 @@ body.clean-mode-active {
     overflow: auto !important; 
 }
 
-body.clean-mode-active > *:not(#clean-viewer-container):not(#std-control-bar) { 
+body.clean-mode-active > *:not(#clean-viewer-container):not(#std-control-bar):not(#std-progress-toast) { 
     display: none !important; 
 }
 
@@ -88,6 +88,45 @@ body.clean-mode-active > *:not(#clean-viewer-container):not(#std-control-bar) {
     overflow: hidden !important; 
     border-radius: 4px;
     border: none !important;
+    box-sizing: border-box !important;
+}
+
+/* Layer 1: Background Image (Tables, Diagrams, Vectors) */
+.layer-bg { 
+    position: absolute !important; 
+    top: 0 !important; 
+    left: 0 !important; 
+    width: 100% !important; 
+    height: 100% !important; 
+    z-index: 1 !important; 
+    pointer-events: none !important; 
+    overflow: hidden !important;
+}
+
+.layer-bg img { 
+    width: 100% !important; 
+    height: 100% !important; 
+    object-fit: cover !important; 
+    object-position: top center !important; 
+    display: block !important; 
+}
+
+/* Layer 2: Text & Mathematical Content (Native Vectors) */
+.layer-text { 
+    position: absolute !important; 
+    top: 0 !important; 
+    left: 0 !important; 
+    width: 100% !important; 
+    height: 100% !important; 
+    z-index: 10 !important; 
+    background: transparent !important;
+    overflow: visible !important;
+    pointer-events: auto !important;
+}
+
+.layer-text .pc {
+    background: transparent !important;
+    background-color: transparent !important;
 }
 
 /* Print Rules */
@@ -112,6 +151,7 @@ body.clean-mode-active > *:not(#clean-viewer-container):not(#std-control-bar) {
         width: 100% !important; 
         padding: 0 !important; 
         margin: 0 !important; 
+        display: block !important;
     }
     
     .std-page {
@@ -124,10 +164,35 @@ body.clean-mode-active > *:not(#clean-viewer-container):not(#std-control-bar) {
         page-break-after: page !important;
         break-after: page !important;
         border: none !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
     }
 
     .std-page:last-child {
         page-break-after: avoid !important;
         break-after: avoid !important;
+    }
+
+    .layer-bg {
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        z-index: 1 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .layer-text {
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        z-index: 10 !important;
+        background: transparent !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
     }
 }

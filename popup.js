@@ -377,12 +377,99 @@ async function inPageFullFidelityEngine(autoPrint = true) {
             updateToast(`✨ Đã nạp đủ 100% (${totalPages} trang)! Đang tạo bản in sắc nét...`);
         }
 
-        // 4. Remove paywalls, overlays, and banners
+        // 4. Pre-Measurement & Capture Phase (BEFORE modifying DOM or hiding anything)
+        // While all pages are fully active, visible, and rendered in DOM:
+        const pagesData = [];
+        for (let idx = 0; idx < uniquePages.length; idx++) {
+            const page = uniquePages[idx];
+            const pf = page.querySelector('.pf') || page;
+            const pc = page.querySelector('.pc');
+
+            // 4.1 Measure Page Dimensions with multiple reliable fallbacks
+            let w = 0;
+            let h = 0;
+            
+            // Priority 1: Computed style of pf
+            if (pf) {
+                const s = window.getComputedStyle(pf);
+                w = parseFloat(s.width) || 0;
+                h = parseFloat(s.height) || 0;
+            }
+            // Priority 2: Computed style of page
+            if (w <= 50 || h <= 50) {
+                const s = window.getComputedStyle(page);
+                w = parseFloat(s.width) || 0;
+                h = parseFloat(s.height) || 0;
+            }
+            // Priority 3: BoundingClientRect
+            if (w <= 50 || h <= 50) {
+                const r = (pf || page).getBoundingClientRect();
+                if (r.width > 50 && r.height > 50) {
+                    w = r.width;
+                    h = r.height;
+                }
+            }
+            // Priority 4: offsetWidth / offsetHeight
+            if (w <= 50 || h <= 50) {
+                const targetEl = pf || page;
+                if (targetEl.offsetWidth > 50 && targetEl.offsetHeight > 50) {
+                    w = targetEl.offsetWidth;
+                    h = targetEl.offsetHeight;
+                }
+            }
+            // Fallback: Standard A4 (595.3 x 841.9 pt / px)
+            if (w <= 50 || h <= 50) {
+                w = 595.3;
+                h = 841.9;
+            }
+
+            // 4.2 Capture Background Image
+            let bgSrc = '';
+            const origImg = page.querySelector('img.bi') || page.querySelector('img') || (pf ? (pf.querySelector('img.bi') || pf.querySelector('img')) : null);
+            if (origImg) {
+                bgSrc = origImg.getAttribute('src') || origImg.getAttribute('data-src') || origImg.currentSrc || origImg.src || '';
+            }
+            if (!bgSrc) {
+                const biDiv = page.querySelector('.bi, [class*="bg-image"], [style*="background-image"]');
+                if (biDiv) {
+                    const bgMatch = window.getComputedStyle(biDiv).backgroundImage.match(/url\(["']?(.*?)["']?\)/);
+                    if (bgMatch && bgMatch[1]) bgSrc = bgMatch[1];
+                }
+            }
+
+            // 4.3 Capture PC Transform & Dimensions
+            let pcTransform = '';
+            let pcTransformOrigin = '';
+            let pcW = '';
+            let pcH = '';
+            if (pc) {
+                const pcStyle = window.getComputedStyle(pc);
+                pcTransform = pc.style.transform || pc.style.webkitTransform || pcStyle.transform || pcStyle.webkitTransform || '';
+                pcTransformOrigin = pc.style.transformOrigin || pc.style.webkitTransformOrigin || pcStyle.transformOrigin || pcStyle.webkitTransformOrigin || '0 0';
+                pcW = pcStyle.width;
+                pcH = pcStyle.height;
+            }
+
+            pagesData.push({
+                pageIndex: idx,
+                pf,
+                pc,
+                width: Math.round(w * 10) / 10,
+                height: Math.round(h * 10) / 10,
+                bgSrc,
+                pcTransform,
+                pcTransformOrigin,
+                pcW,
+                pcH
+            });
+        }
+
+        // 5. Remove paywalls, overlays, and banners
         document.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], [data-test-selector*="paywall"], .viewer-overlay, .premium_banner, .advertisement, .ad-banner').forEach(el => {
             el.remove();
         });
 
-        // Ensure all document stylesheets and font-faces are preserved globally
+        // 6. Ensure all document stylesheets and font-faces are preserved globally in head
         document.querySelectorAll('style, link[rel="stylesheet"]').forEach(s => {
             if (!document.head.contains(s)) {
                 try {
@@ -391,12 +478,13 @@ async function inPageFullFidelityEngine(autoPrint = true) {
             }
         });
 
-        // 5. Clean existing viewer container if any
+        // 7. Clean existing viewer container if any
         const existingViewer = document.getElementById('clean-viewer-container');
         if (existingViewer) existingViewer.remove();
         const existingToolbar = document.getElementById('std-control-bar');
         if (existingToolbar) existingToolbar.remove();
 
+        // 8. Activate Clean Mode (AFTER measuring is complete!)
         document.body.classList.add('clean-mode-active');
 
         // Floating Toolbar
@@ -434,69 +522,110 @@ async function inPageFullFidelityEngine(autoPrint = true) {
         document.getElementById('std-print-trigger').onclick = () => window.print();
         document.getElementById('std-close-trigger').onclick = closeCleanViewer;
 
-        // 6. Build Pixel-Perfect Document Container (Native DOM Clones with 100% Math, Table & Font Alignment)
+        // 9. Build Pixel-Perfect Dual-Layer Document Container
         const viewerContainer = document.createElement('div');
         viewerContainer.id = 'clean-viewer-container';
 
-        // Inherit wrapper classes from original document container if present
-        const origWrapper = document.querySelector('#document-wrapper, #page-container, [data-test-selector="document-viewer"]');
-        if (origWrapper && origWrapper.className) {
-            origWrapper.className.split(' ').forEach(cls => {
-                if (cls && !cls.includes('blur') && !cls.includes('paywall')) viewerContainer.classList.add(cls);
-            });
-        }
-
         let successCount = 0;
-        uniquePages.forEach((page, index) => {
-            // Find the page frame (.pf) or use the page container
-            const pf = page.querySelector('.pf') || page;
+        pagesData.forEach((data, index) => {
+            const newPage = document.createElement('div');
+            newPage.className = 'std-page';
+            newPage.id = `page-${index + 1}`;
+            newPage.setAttribute('data-clean-page', index + 1);
+            newPage.style.width = data.width + 'px';
+            newPage.style.height = data.height + 'px';
+            newPage.style.position = 'relative';
+            newPage.style.overflow = 'hidden';
+            newPage.style.backgroundColor = 'white';
 
-            // Clone native node with 100% fidelity (preserves exact classes, transforms, matrices, kerning & font sizes)
-            const pageClone = pf.cloneNode(true);
-
-            // Strip any paywall banners, upgrades, ads, overlays inside the cloned page
-            pageClone.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], [data-test-selector*="paywall"], .viewer-overlay, .premium_banner, .advertisement, .ad-banner').forEach(el => el.remove());
-
-            // Remove blur classes and filters
-            pageClone.querySelectorAll('.blurred, .blurred-page, [class*="blur"]').forEach(el => {
-                el.classList.remove('blurred', 'blurred-page');
-                el.style.filter = 'none';
-                el.style.webkitFilter = 'none';
-            });
-
-            // Ensure all images (background and embedded) have valid eager src and async decoding
-            pageClone.querySelectorAll('img').forEach(img => {
-                const actualSrc = img.getAttribute('src') || img.getAttribute('data-src') || img.currentSrc;
-                if (actualSrc) img.src = actualSrc;
-                img.loading = 'eager';
-                img.decoding = 'async';
-            });
-
-            // Ensure styles for clean display & print
-            pageClone.classList.add('std-page');
-            pageClone.setAttribute('data-clean-page', index + 1);
-            pageClone.style.display = 'block';
-            pageClone.style.visibility = 'visible';
-            pageClone.style.opacity = '1';
-            pageClone.style.filter = 'none';
-            pageClone.style.webkitFilter = 'none';
-
-            // Ensure dimensions match original
-            const origStyle = window.getComputedStyle(pf);
-            if (origStyle.width && origStyle.width !== 'auto' && parseFloat(origStyle.width) > 0) {
-                pageClone.style.width = origStyle.width;
-            }
-            if (origStyle.height && origStyle.height !== 'auto' && parseFloat(origStyle.height) > 0) {
-                pageClone.style.height = origStyle.height;
+            // LAYER 1: Background Image (z-index: 1)
+            // Preserves table borders, vector lines, formulas and diagrams
+            if (data.bgSrc) {
+                const bgLayer = document.createElement('div');
+                bgLayer.className = 'layer-bg';
+                
+                const bgImg = document.createElement('img');
+                bgImg.src = data.bgSrc;
+                bgImg.loading = 'eager';
+                bgImg.decoding = 'async';
+                bgImg.alt = '';
+                
+                bgLayer.appendChild(bgImg);
+                newPage.appendChild(bgLayer);
             }
 
-            viewerContainer.appendChild(pageClone);
+            // LAYER 2: Native Text & Math Layer (z-index: 10, transparent background)
+            // Preserves 100% native DOM text nodes, fonts, matrices, and kerning
+            if (data.pc) {
+                const textLayer = document.createElement('div');
+                textLayer.className = 'layer-text';
+                
+                // Clone native pc element
+                const pcClone = data.pc.cloneNode(true);
+
+                // Strip any paywalls, overlays, ads inside pcClone
+                pcClone.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], [data-test-selector*="paywall"], .viewer-overlay, .premium_banner, .advertisement, .ad-banner').forEach(el => el.remove());
+
+                // Remove blur classes and filters
+                pcClone.querySelectorAll('.blurred, .blurred-page, [class*="blur"]').forEach(el => {
+                    el.classList.remove('blurred', 'blurred-page');
+                    el.style.filter = 'none';
+                    el.style.webkitFilter = 'none';
+                });
+
+                // Remove background images from inside pcClone to prevent double rendering or covering layer-bg
+                pcClone.querySelectorAll('img.bi, img').forEach(img => {
+                    const isBg = img.classList.contains('bi') || (data.bgSrc && img.getAttribute('src') === data.bgSrc);
+                    if (isBg) {
+                        img.remove();
+                    } else {
+                        // Embedded formula or diagram image
+                        const actualSrc = img.getAttribute('src') || img.getAttribute('data-src') || img.currentSrc;
+                        if (actualSrc) img.src = actualSrc;
+                        img.loading = 'eager';
+                        img.decoding = 'async';
+                    }
+                });
+
+                // CRITICAL: Ensure pcClone is transparent so layer-bg shines through
+                pcClone.style.backgroundColor = 'transparent';
+                pcClone.style.background = 'transparent';
+
+                // CRITICAL: Preserve exact original transform, transform-origin, and dimensions
+                if (data.pcTransform && data.pcTransform !== 'none') {
+                    pcClone.style.transform = data.pcTransform;
+                    pcClone.style.webkitTransform = data.pcTransform;
+                    pcClone.style.transformOrigin = data.pcTransformOrigin || '0 0';
+                    pcClone.style.webkitTransformOrigin = data.pcTransformOrigin || '0 0';
+                }
+                if (data.pcW && data.pcW !== 'auto' && parseFloat(data.pcW) > 0) {
+                    pcClone.style.width = data.pcW;
+                }
+                if (data.pcH && data.pcH !== 'auto' && parseFloat(data.pcH) > 0) {
+                    pcClone.style.height = data.pcH;
+                }
+
+                textLayer.appendChild(pcClone);
+                newPage.appendChild(textLayer);
+            } else if (data.pf) {
+                // If no .pc found, clone pf directly into text layer
+                const textLayer = document.createElement('div');
+                textLayer.className = 'layer-text';
+                const pfClone = data.pf.cloneNode(true);
+                pfClone.querySelectorAll('img.bi').forEach(img => img.remove());
+                pfClone.style.backgroundColor = 'transparent';
+                pfClone.style.background = 'transparent';
+                textLayer.appendChild(pfClone);
+                newPage.appendChild(textLayer);
+            }
+
+            viewerContainer.appendChild(newPage);
             successCount++;
         });
 
         document.body.appendChild(viewerContainer);
 
-        // Wait for all images to decode in parallel
+        // 10. Wait for all images to decode in parallel
         const imgs = Array.from(viewerContainer.querySelectorAll('img'));
         await Promise.all(imgs.map(i => {
             if (i.complete && i.naturalHeight !== 0) return Promise.resolve();
@@ -508,7 +637,7 @@ async function inPageFullFidelityEngine(autoPrint = true) {
 
         if (toast) toast.remove();
 
-        // Automatically trigger print dialog if autoPrint is requested
+        // 11. Automatically trigger print dialog if autoPrint is requested
         if (autoPrint) {
             setTimeout(() => {
                 window.print();
