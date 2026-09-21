@@ -1,7 +1,8 @@
-// Studocu Cleaner Pro v2.1 - Core Engine & AI Study Co-Pilot
+// Studocu Cleaner Pro v2.1 (Optimized Engine)
+// High-Performance Parallel Downloader & AI Study Co-Pilot
 // Developed by Harilowji
 
-// --- DOM Elements ---
+// --- DOM References ---
 const statusText = document.getElementById('status-text');
 const statusBar = document.getElementById('status');
 const progressContainer = document.getElementById('progress-container');
@@ -32,13 +33,13 @@ const copyAiResultBtn = document.getElementById('copyAiResultBtn');
 const PROVIDER_CONFIG = {
     'gemini': {
         url: 'https://aistudio.google.com/app/apikey',
-        hint: 'Lấy Gemini Key Miễn Phí ↗',
+        hint: 'Nhận Gemini Key miễn phí ↗',
         placeholder: 'Dán Gemini API Key (AIzaSy...)',
         storageKey: 'gemini_api_key'
     },
     'groq': {
         url: 'https://console.groq.com/keys',
-        hint: 'Lấy Groq Key Miễn Phí ↗',
+        hint: 'Nhận Groq Key miễn phí ↗',
         placeholder: 'Dán Groq API Key (gsk_...)',
         storageKey: 'groq_api_key'
     },
@@ -50,26 +51,36 @@ const PROVIDER_CONFIG = {
     }
 };
 
-// --- Initialization & Tab Switching ---
+// --- Initialization & State Persistence ---
 document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         const targetId = btn.getAttribute('data-tab');
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => {
+            b.classList.remove('active');
+            b.setAttribute('aria-selected', 'false');
+        });
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
 
         btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
         const targetPanel = document.getElementById(targetId);
         if (targetPanel) targetPanel.classList.add('active');
+
+        chrome.storage.local.set({ 'last_active_tab': targetId });
     });
 });
 
-// Load saved settings & API keys
-chrome.storage.local.get(['ai_provider', 'gemini_api_key', 'groq_api_key', 'searchable_pdf'], (data) => {
+// Load Settings from Storage
+chrome.storage.local.get(['ai_provider', 'gemini_api_key', 'groq_api_key', 'searchable_pdf', 'last_active_tab'], (data) => {
     if (data.searchable_pdf !== undefined && searchableToggle) {
         searchableToggle.checked = data.searchable_pdf;
     }
     if (data.ai_provider && aiProviderSelect) {
         aiProviderSelect.value = data.ai_provider;
+    }
+    if (data.last_active_tab) {
+        const tabBtn = document.querySelector(`.tab-btn[data-tab="${data.last_active_tab}"]`);
+        if (tabBtn) tabBtn.click();
     }
     updateAiProviderUI();
 });
@@ -80,7 +91,7 @@ if (searchableToggle) {
     });
 }
 
-// AI Provider Change Listener
+// AI Provider Switching
 aiProviderSelect.addEventListener('change', () => {
     const provider = aiProviderSelect.value;
     chrome.storage.local.set({ 'ai_provider': provider });
@@ -137,12 +148,8 @@ function hideProgress() {
 }
 
 function setButtonsDisabled(disabled) {
-    if (directDownloadBtn) directDownloadBtn.disabled = disabled;
-    if (cleanPrintBtn) cleanPrintBtn.disabled = disabled;
-    if (clearCookiesBtn) clearCookiesBtn.disabled = disabled;
-    if (aiSummarizeBtn) aiSummarizeBtn.disabled = disabled;
-    if (aiQuizBtn) aiQuizBtn.disabled = disabled;
-    if (aiCopyDocBtn) aiCopyDocBtn.disabled = disabled;
+    const btns = [directDownloadBtn, cleanPrintBtn, clearCookiesBtn, aiSummarizeBtn, aiQuizBtn, aiCopyDocBtn];
+    btns.forEach(b => { if (b) b.disabled = disabled; });
 }
 
 // Check active tab
@@ -157,36 +164,79 @@ async function getActiveTab() {
     return tab;
 }
 
-// Convert image blob to JPEG bytes via Offscreen Canvas
+// Convert image blob to JPEG bytes with GPU & Canvas memory cleanup
 async function convertBlobToJpgBytes(blob, naturalWidth, naturalHeight) {
     const imgBitmap = await createImageBitmap(blob);
     const canvas = document.createElement('canvas');
     canvas.width = naturalWidth || imgBitmap.width;
     canvas.height = naturalHeight || imgBitmap.height;
 
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: false });
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(imgBitmap, 0, 0, canvas.width, canvas.height);
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    imgBitmap.close(); // Immediate GPU memory release
+
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+    canvas.width = 0; // Release backing store memory
+    canvas.height = 0;
+
     const base64 = dataUrl.split(',')[1];
     return Uint8Array.from(atob(base64), c => c.charCodeAt(0));
 }
 
+// Normalize Vietnamese and non-ASCII text for safe embedding in PDF WinAnsi standard font
+function toSafeAsciiText(str) {
+    if (!str) return '';
+    return str
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[đĐ]/g, m => m === 'đ' ? 'd' : 'D')
+        .replace(/[^\x20-\x7E]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+// Concurrency-limited asset fetcher (downloads 4 pages in parallel)
+async function fetchPageAssetsInParallel(pages, concurrency = 4, onProgress) {
+    const fetchedResults = new Array(pages.length);
+    let completed = 0;
+
+    for (let i = 0; i < pages.length; i += concurrency) {
+        const batch = pages.slice(i, i + concurrency);
+        await Promise.all(batch.map(async (page, batchIndex) => {
+            const index = i + batchIndex;
+            try {
+                const response = await fetch(page.src);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const blob = await response.blob();
+                fetchedResults[index] = { ...page, blob };
+            } catch (err) {
+                console.warn(`Lỗi tải ảnh trang ${index + 1}:`, err);
+                fetchedResults[index] = null;
+            }
+            completed++;
+            if (onProgress) onProgress(completed, pages.length);
+        }));
+    }
+
+    return fetchedResults;
+}
+
 // -------------------------------------------------------------
-// 1. DIRECT PDF DOWNLOAD (Auto-Scroller + Searchable Text Layer)
+// 1. HIGH-SPEED DIRECT PDF DOWNLOAD (Parallel + Searchable)
 // -------------------------------------------------------------
 directDownloadBtn.addEventListener('click', async () => {
     try {
         const tab = await getActiveTab();
         setButtonsDisabled(true);
-        setStatus("Đang quét tài liệu & nạp các trang...", "processing");
-        showProgress("Bắt đầu cuộn nạp trang...", 5);
+        setStatus("Đang quét và nạp các trang tài liệu...", "processing");
+        showProgress("Tự động cuộn nạp trang...", 5);
 
         const isSearchable = searchableToggle ? searchableToggle.checked : true;
 
-        // Step 1: Scrape in page
+        // Step 1: Scrape in-page
         const results = await chrome.scripting.executeScript({
             target: { tabId: tab.id },
             func: inPageScraperRunner,
@@ -203,47 +253,54 @@ directDownloadBtn.addEventListener('click', async () => {
             throw new Error("Không tìm thấy hình ảnh trang nào.");
         }
 
-        setStatus(`Tìm thấy ${pages.length} trang. Đang tải và ghép PDF...`, "processing");
-        showProgress("Khởi tạo file PDF...", 35);
+        setStatus(`Tìm thấy ${pages.length} trang. Đang tải song song...`, "processing");
+        showProgress("Bắt đầu tải các trang...", 25);
 
-        // Step 2: Assemble PDF using PDFLib
+        // Step 2: Parallel Fetch (4x speed boost)
+        const assets = await fetchPageAssetsInParallel(pages, 4, (done, total) => {
+            const progress = 25 + Math.round((done / total) * 45);
+            showProgress(`Đang tải trang ${done}/${total}...`, progress);
+        });
+
+        setStatus("Đang đóng gói cấu trúc PDF...", "processing");
+        showProgress("Khởi tạo file PDF...", 75);
+
+        // Step 3: PDF Document Assembly
         if (typeof PDFLib === 'undefined' || !PDFLib.PDFDocument) {
             throw new Error("Thư viện PDF-Lib chưa sẵn sàng.");
         }
 
         const pdfDoc = await PDFLib.PDFDocument.create();
-        const font = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+        const font = isSearchable ? await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica) : null;
         let successCount = 0;
 
-        for (let i = 0; i < pages.length; i++) {
-            const page = pages[i];
+        for (let i = 0; i < assets.length; i++) {
+            const item = assets[i];
+            if (!item || !item.blob) continue;
+
             const pageNum = i + 1;
-            const progress = 35 + Math.round((pageNum / pages.length) * 55);
-            showProgress(`Đang xử lý trang ${pageNum}/${pages.length}...`, progress);
+            const progress = 75 + Math.round((pageNum / assets.length) * 20);
+            showProgress(`Ghép trang ${pageNum}/${assets.length}...`, progress);
 
             try {
-                const response = await fetch(page.src);
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                
-                const blob = await response.blob();
-                const naturalWidth = page.width || 800;
-                const naturalHeight = page.height || 1130;
-
+                const naturalWidth = item.width || 800;
+                const naturalHeight = item.height || 1130;
                 let embeddedImage;
-                if (blob.type === 'image/jpeg' || page.src.toLowerCase().endsWith('.jpg') || page.src.toLowerCase().endsWith('.jpeg')) {
-                    const buffer = await blob.arrayBuffer();
+
+                if (item.blob.type === 'image/jpeg' || item.src.toLowerCase().endsWith('.jpg') || item.src.toLowerCase().endsWith('.jpeg')) {
+                    const buffer = await item.blob.arrayBuffer();
                     embeddedImage = await pdfDoc.embedJpg(buffer).catch(async () => {
-                        const jpgBytes = await convertBlobToJpgBytes(blob, naturalWidth, naturalHeight);
+                        const jpgBytes = await convertBlobToJpgBytes(item.blob, naturalWidth, naturalHeight);
                         return pdfDoc.embedJpg(jpgBytes);
                     });
-                } else if (blob.type === 'image/png' || page.src.toLowerCase().endsWith('.png')) {
-                    const buffer = await blob.arrayBuffer();
+                } else if (item.blob.type === 'image/png' || item.src.toLowerCase().endsWith('.png')) {
+                    const buffer = await item.blob.arrayBuffer();
                     embeddedImage = await pdfDoc.embedPng(buffer).catch(async () => {
-                        const jpgBytes = await convertBlobToJpgBytes(blob, naturalWidth, naturalHeight);
+                        const jpgBytes = await convertBlobToJpgBytes(item.blob, naturalWidth, naturalHeight);
                         return pdfDoc.embedJpg(jpgBytes);
                     });
                 } else {
-                    const jpgBytes = await convertBlobToJpgBytes(blob, naturalWidth, naturalHeight);
+                    const jpgBytes = await convertBlobToJpgBytes(item.blob, naturalWidth, naturalHeight);
                     embeddedImage = await pdfDoc.embedJpg(jpgBytes);
                 }
 
@@ -255,39 +312,35 @@ directDownloadBtn.addEventListener('click', async () => {
                     height: naturalHeight
                 });
 
-                // Embed Searchable Invisible Text Layer if available
-                if (isSearchable && page.textLines && page.textLines.length > 0) {
-                    for (const line of page.textLines) {
-                        try {
-                            const cleanText = line.text.replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").trim();
-                            if (!cleanText) continue;
-                            const fontSize = Math.max(8, Math.min(24, line.size || 12));
-                            const yCoord = Math.max(0, naturalHeight - line.y);
+                // Embed Invisible Searchable Text Layer (Safe normalized ASCII to avoid WinAnsi crashes)
+                if (isSearchable && font && item.textLines && item.textLines.length > 0) {
+                    for (const line of item.textLines) {
+                        const safeText = toSafeAsciiText(line.text);
+                        if (!safeText) continue;
+                        const fontSize = Math.max(8, Math.min(24, line.size || 12));
+                        const yCoord = Math.max(0, naturalHeight - line.y);
 
-                            pdfPage.drawText(cleanText, {
-                                x: Math.max(0, line.x),
-                                y: yCoord,
-                                size: fontSize,
-                                font: font,
-                                opacity: 0.001 // Invisible text for searchability (Ctrl+F & copy)
-                            });
-                        } catch (textErr) {
-                            // Silently ignore rare font glyph encoding errors
-                        }
+                        pdfPage.drawText(safeText, {
+                            x: Math.max(0, line.x),
+                            y: yCoord,
+                            size: fontSize,
+                            font: font,
+                            opacity: 0.001
+                        });
                     }
                 }
 
                 successCount++;
             } catch (err) {
-                console.warn(`Bỏ qua trang ${pageNum} do lỗi tải:`, err);
+                console.warn(`Lỗi ghép trang ${pageNum}:`, err);
             }
         }
 
         if (successCount === 0) {
-            throw new Error("Không thể tải về bất kỳ ảnh trang nào.");
+            throw new Error("Không thể tạo trang PDF nào.");
         }
 
-        showProgress("Đang xuất file...", 95);
+        showProgress("Lưu tệp PDF...", 98);
         const pdfBytes = await pdfDoc.save();
         const pdfBlob = new Blob([pdfBytes], { type: 'application/pdf' });
         const downloadUrl = URL.createObjectURL(pdfBlob);
@@ -311,9 +364,9 @@ directDownloadBtn.addEventListener('click', async () => {
             }, 10000);
         }
 
-        showProgress("Tải hoàn tất!", 100);
-        setStatus(`Thành công! Đã xuất PDF (${successCount}/${pages.length} trang).`, "normal");
-        setTimeout(hideProgress, 4000);
+        showProgress("Hoàn tất!", 100);
+        setStatus(`Thành công! Đã xuất ${successCount}/${pages.length} trang.`, "normal");
+        setTimeout(hideProgress, 3500);
 
     } catch (e) {
         setStatus("Lỗi: " + e.message, "error");
@@ -323,7 +376,7 @@ directDownloadBtn.addEventListener('click', async () => {
     }
 });
 
-// In-Page Scraper Runner
+// Robust in-page scraper handling images, CSS backgrounds, and SVGs
 async function inPageScraperRunner(isSearchable) {
     try {
         const title = (document.title || "Studocu_Document")
@@ -355,33 +408,52 @@ async function inPageScraperRunner(isSearchable) {
         window.scrollTo(0, 0);
         await new Promise(r => setTimeout(r, 400));
 
-        // 2. Scan page elements
+        // 2. Scan page containers
         let pageNodes = Array.from(document.querySelectorAll('div[data-page-index]'));
         if (pageNodes.length === 0) {
-            pageNodes = Array.from(document.querySelectorAll('.pf, .page'));
+            pageNodes = Array.from(document.querySelectorAll('.pf, .page, #document-wrapper > div'));
         }
 
         if (pageNodes.length === 0) {
             return { success: false, error: "Không tìm thấy trang tài liệu nào trên trang này." };
         }
 
-        // 3. Extract metadata & text layer
+        // 3. Extract asset sources and text
         const pages = [];
-        pageNodes.forEach((node, index) => {
-            const img = node.querySelector('img.bi') || node.querySelector('img');
-            if (!img || !img.src) return;
+        for (let index = 0; index < pageNodes.length; index++) {
+            const node = pageNodes[index];
+            let imgSrc = null;
 
-            let cleanSrc = img.src;
+            // Strategy A: Standard img tag
+            const img = node.querySelector('img.bi, img[src*="cloudfront"], img[src*="studocu"], img');
+            if (img && img.src && !img.src.startsWith('data:image/svg')) {
+                imgSrc = img.src;
+            }
+
+            // Strategy B: CSS background-image
+            if (!imgSrc) {
+                const bgNode = node.querySelector('.bi, .bg, div[style*="background-image"]');
+                if (bgNode) {
+                    const bg = window.getComputedStyle(bgNode).backgroundImage;
+                    const match = bg.match(/url\(["']?([^"']+)["']?\)/);
+                    if (match && match[1]) imgSrc = match[1];
+                }
+            }
+
+            if (!imgSrc) continue;
+
+            // Attempt unblur on CloudFront URLs
+            let cleanSrc = imgSrc;
             if (cleanSrc.includes('/blurred/')) {
                 cleanSrc = cleanSrc.replace('/blurred/', '/');
             }
 
-            const width = img.naturalWidth || node.clientWidth || 800;
-            const height = img.naturalHeight || node.clientHeight || 1130;
+            const width = (img && img.naturalWidth) || node.clientWidth || 800;
+            const height = (img && img.naturalHeight) || node.clientHeight || 1130;
 
             const textLines = [];
             if (isSearchable) {
-                const textNodes = node.querySelectorAll('.t, .pc span');
+                const textNodes = node.querySelectorAll('.t, .pc span, [class*="text"]');
                 textNodes.forEach(t => {
                     const str = t.innerText || t.textContent || '';
                     if (str.trim().length > 0) {
@@ -404,10 +476,10 @@ async function inPageScraperRunner(isSearchable) {
                 height: height,
                 textLines: textLines
             });
-        });
+        }
 
         if (pages.length === 0) {
-            return { success: false, error: "Tài liệu chưa tải xong ảnh hoặc bị bảo vệ đặc biệt." };
+            return { success: false, error: "Tài liệu chưa nạp xong ảnh hoặc bị bảo vệ đặc biệt." };
         }
 
         return {
@@ -422,13 +494,13 @@ async function inPageScraperRunner(isSearchable) {
 }
 
 // -------------------------------------------------------------
-// 2. ENHANCED CLEAN PRINT VIEWER
+// 2. CLEAN VIEWER (With Keyboard Shortcuts ESC / P)
 // -------------------------------------------------------------
 cleanPrintBtn.addEventListener('click', async () => {
     try {
         const tab = await getActiveTab();
         setButtonsDisabled(true);
-        setStatus("Đang thiết lập chế độ in sạch...", "processing");
+        setStatus("Đang mở chế độ in sạch...", "processing");
 
         await chrome.scripting.insertCSS({
             target: { tabId: tab.id },
@@ -440,7 +512,7 @@ cleanPrintBtn.addEventListener('click', async () => {
             func: runEnhancedCleanViewer
         });
 
-        setStatus("Đã mở chế độ in sạch.", "normal");
+        setStatus("Đã mở chế độ in sạch (Bấm ESC để thoát).", "normal");
     } catch (e) {
         setStatus("Lỗi: " + e.message, "error");
     } finally {
@@ -462,27 +534,36 @@ async function runEnhancedCleanViewer() {
 
     document.body.classList.add('clean-mode-active');
 
+    function closeCleanViewer() {
+        document.body.classList.remove('clean-mode-active');
+        const v = document.getElementById('clean-viewer-container');
+        if (v) v.remove();
+        const tb = document.getElementById('std-control-bar');
+        if (tb) tb.remove();
+        window.removeEventListener('keydown', handleKey);
+    }
+
+    function handleKey(e) {
+        if (e.key === 'Escape') closeCleanViewer();
+    }
+    window.addEventListener('keydown', handleKey);
+
     const toolbar = document.createElement('div');
     toolbar.id = 'std-control-bar';
     toolbar.innerHTML = `
         <button id="std-print-trigger">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
             In / Lưu PDF
         </button>
         <button id="std-close-trigger" class="btn-close">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            Thoát chế độ sạch
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            Thoát (ESC)
         </button>
     `;
     document.body.appendChild(toolbar);
 
     document.getElementById('std-print-trigger').onclick = () => window.print();
-    document.getElementById('std-close-trigger').onclick = () => {
-        document.body.classList.remove('clean-mode-active');
-        const v = document.getElementById('clean-viewer-container');
-        if (v) v.remove();
-        toolbar.remove();
-    };
+    document.getElementById('std-close-trigger').onclick = closeCleanViewer;
 
     const viewerContainer = document.createElement('div');
     viewerContainer.id = 'clean-viewer-container';
@@ -542,7 +623,7 @@ async function runEnhancedCleanViewer() {
 }
 
 // -------------------------------------------------------------
-// 3. TARGETED COOKIE CLEANER
+// 3. TARGETED COOKIE RESET
 // -------------------------------------------------------------
 clearCookiesBtn.addEventListener('click', async () => {
     try {
@@ -565,7 +646,7 @@ clearCookiesBtn.addEventListener('click', async () => {
             count++;
         }
 
-        setStatus(`Đã xóa ${count} cookies! Đang tải lại trang...`, "normal");
+        setStatus(`Đã xóa ${count} cookies. Đang tải lại...`, "normal");
         setTimeout(async () => {
             const tab = await getActiveTab();
             chrome.tabs.reload(tab.id);
@@ -576,10 +657,10 @@ clearCookiesBtn.addEventListener('click', async () => {
 });
 
 // -------------------------------------------------------------
-// 4. AI STUDY CO-PILOT (Gemini 2.0 Flash & Groq Llama 3.3)
+// 4. AI STUDY CO-PILOT (Optimized Context Window & Markdown Renderer)
 // -------------------------------------------------------------
 
-// Extract raw text from active document
+// Extract up to 35,000 characters of clean text from document
 async function extractDocumentText() {
     const tab = await getActiveTab();
     const results = await chrome.scripting.executeScript({
@@ -591,7 +672,7 @@ async function extractDocumentText() {
                 const s = t.innerText || t.textContent || "";
                 if (s.trim()) fullText += s + " ";
             });
-            return fullText.trim() || document.body.innerText.substring(0, 8000);
+            return fullText.trim() || document.body.innerText.substring(0, 35000);
         }
     });
 
@@ -599,16 +680,31 @@ async function extractDocumentText() {
     if (!text || text.length < 50) {
         throw new Error("Không trích xuất được đủ văn bản từ trang này.");
     }
-    return text;
+    return text.substring(0, 35000);
+}
+
+// Lightweight Markdown Formatter for clean rendering
+function renderCleanMarkdown(raw) {
+    if (!raw) return '';
+    return raw
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/^### (.*$)/gim, '<h4 style="margin:8px 0 3px;font-size:12px;color:#93c5fd;">$1</h4>')
+        .replace(/^## (.*$)/gim, '<h3 style="margin:10px 0 4px;font-size:12.5px;color:#bfdbfe;">$1</h3>')
+        .replace(/^# (.*$)/gim, '<h2 style="margin:12px 0 5px;font-size:13px;color:#dbeafe;">$1</h2>')
+        .replace(/\*\*(.*?)\*\*/gim, '<strong style="color:#ffffff;">$1</strong>')
+        .replace(/\*(.*?)\*/gim, '<em>$1</em>')
+        .replace(/`([^`]+)`/gim, '<code style="background:rgba(255,255,255,0.1);padding:1px 4px;border-radius:3px;font-family:monospace;">$1</code>')
+        .replace(/^\s*[-*]\s+(.*$)/gim, '<div style="margin-left:8px;margin-bottom:2px;">• $1</div>')
+        .replace(/\n{2,}/g, '<div style="height:6px;"></div>')
+        .replace(/\n/g, '<br>');
 }
 
 // Call AI Model (Gemini / Groq)
 async function callAiApi(prompt, systemInstruction = "") {
     const provider = aiProviderSelect.value;
-    const config = PROVIDER_CONFIG[provider];
     
     if (provider === 'zero-key') {
-        throw new Error("Chế độ Zero-Key không hỗ trợ gọi API trực tiếp. Vui lòng bấm 'Copy Văn Bản' để dán vào web AI.");
+        throw new Error("Chế độ Zero-Key không gọi API. Vui lòng bấm 'Chép văn bản' để dán vào web AI.");
     }
 
     const key = apiKeyInput.value.trim();
@@ -663,27 +759,30 @@ async function callAiApi(prompt, systemInstruction = "") {
     }
 }
 
-// Display AI Results
-function displayAiResult(title, content) {
+// Display AI Results with Markdown
+function displayAiResult(title, rawContent) {
     if (aiResultBox) aiResultBox.classList.remove('hidden');
     if (aiResultTitle) aiResultTitle.innerText = title;
-    if (aiResultContent) aiResultContent.innerText = content;
+    if (aiResultContent) {
+        aiResultContent.setAttribute('data-raw', rawContent);
+        aiResultContent.innerHTML = renderCleanMarkdown(rawContent);
+    }
 }
 
-// 1. Tóm tắt 5 phút
+// 1. Tóm tắt cốt lõi
 aiSummarizeBtn.addEventListener('click', async () => {
     try {
         setButtonsDisabled(true);
-        setStatus("Đang đọc nội dung tài liệu...", "processing");
+        setStatus("Đang trích xuất nội dung...", "processing");
 
         const docText = await extractDocumentText();
-        setStatus("AI đang tóm tắt tài liệu...", "processing");
+        setStatus("AI đang phân tích & tóm tắt...", "processing");
 
-        const prompt = `Dưới đây là nội dung tài liệu học tập trích xuất từ Studocu:\n\n"""\n${docText.substring(0, 10000)}\n"""\n\nHãy tóm tắt nội dung tài liệu trên theo cấu trúc sau bằng Tiếng Việt:\n1. CHỦ ĐỀ CHÍNH & MỤC TIÊU HỌC TẬP\n2. 5 Ý CỐT LÕI QUAN TRỌNG NHẤT\n3. CÁC THUẬT NGỮ HOẶC CÔNG THỨC QUAN TRỌNG CẦN NHỚ`;
+        const prompt = `Dưới đây là tài liệu trích xuất từ Studocu:\n\n"""\n${docText}\n"""\n\nHãy tóm tắt nội dung bằng Tiếng Việt theo cấu trúc sau:\n1. CHỦ ĐỀ & MỤC TIÊU CỐT LÕI\n2. 5 LUẬN ĐIỂM CHÍNH CẦN NẮM VỮNG\n3. CÔNG THỨC / THUẬT NGỮ QUAN TRỌNG NHẤT`;
 
-        const summary = await callAiApi(prompt, "Bạn là trợ lý học tập xuất sắc, phân tích tài liệu cô đọng, dễ hiểu.");
-        displayAiResult("Tóm Tắt Cốt Lõi 5 Phút", summary);
-        setStatus("Đã hoàn tất tóm tắt!", "normal");
+        const summary = await callAiApi(prompt, "Bạn là trợ lý học tập xuất sắc, phân tích cô đọng, súc tích.");
+        displayAiResult("Tóm tắt cốt lõi", summary);
+        setStatus("Đã hoàn tất tóm tắt.", "normal");
     } catch (e) {
         setStatus("Lỗi AI: " + e.message, "error");
     } finally {
@@ -695,16 +794,16 @@ aiSummarizeBtn.addEventListener('click', async () => {
 aiQuizBtn.addEventListener('click', async () => {
     try {
         setButtonsDisabled(true);
-        setStatus("Đang đọc tài liệu để tạo quiz...", "processing");
+        setStatus("Đang đọc nội dung biên soạn...", "processing");
 
         const docText = await extractDocumentText();
         setStatus("AI đang tạo 10 câu trắc nghiệm...", "processing");
 
-        const prompt = `Dựa trên nội dung tài liệu sau:\n\n"""\n${docText.substring(0, 10000)}\n"""\n\nHãy tạo 10 câu hỏi trắc nghiệm ôn thi (mỗi câu có 4 đáp án A, B, C, D), có đáp án đúng và lời giải thích ngắn gọn bằng Tiếng Việt.`;
+        const prompt = `Dựa trên tài liệu sau:\n\n"""\n${docText}\n"""\n\nHãy biên soạn 10 câu hỏi trắc nghiệm ôn tập (mỗi câu gồm 4 lựa chọn A, B, C, D), có chỉ rõ đáp án đúng và giải thích ngắn gọn bằng Tiếng Việt.`;
 
         const quiz = await callAiApi(prompt, "Bạn là giảng viên đại học chuyên biên soạn đề thi trắc nghiệm khách quan.");
-        displayAiResult("Ngân Hàng 10 Câu Quiz Ôn Tập", quiz);
-        setStatus("Đã tạo xong bộ câu hỏi quiz!", "normal");
+        displayAiResult("Bộ 10 câu hỏi trắc nghiệm ôn thi", quiz);
+        setStatus("Đã tạo đề ôn thi xong.", "normal");
     } catch (e) {
         setStatus("Lỗi AI: " + e.message, "error");
     } finally {
@@ -712,25 +811,26 @@ aiQuizBtn.addEventListener('click', async () => {
     }
 });
 
-// 3. Sao chép văn bản (Zero-Key)
+// 3. Sao chép nội dung văn bản (Zero-Key)
 aiCopyDocBtn.addEventListener('click', async () => {
     try {
-        setStatus("Đang trích xuất văn bản tài liệu...", "processing");
+        setStatus("Đang sao chép văn bản...", "processing");
         const docText = await extractDocumentText();
         await navigator.clipboard.writeText(docText);
 
-        displayAiResult("Đã Sao Chép Văn Bản Vào Clipboard", `Đã copy thành công ${docText.length} ký tự!\n\n👉 Bạn hãy mở ChatGPT (chatgpt.com) hoặc Gemini Web (gemini.google.com), nhấn Ctrl + V để dán và yêu cầu AI giải đáp hoặc làm bài tập.`);
-        setStatus("Đã sao chép văn bản vào Clipboard!", "normal");
+        displayAiResult("Đã chép vào Clipboard", `Đã copy thành công ${docText.length.toLocaleString()} ký tự!\n\n👉 Bạn có thể mở ChatGPT (chatgpt.com) hoặc Gemini (gemini.google.com), nhấn Ctrl + V để dán và bắt đầu học tập.`);
+        setStatus("Đã sao chép vào Clipboard.", "normal");
     } catch (e) {
         setStatus("Lỗi: " + e.message, "error");
     }
 });
 
-// Copy Result Button
+// Copy button
 if (copyAiResultBtn) {
     copyAiResultBtn.addEventListener('click', async () => {
-        if (aiResultContent && aiResultContent.innerText) {
-            await navigator.clipboard.writeText(aiResultContent.innerText);
+        const textToCopy = aiResultContent.getAttribute('data-raw') || aiResultContent.innerText;
+        if (textToCopy) {
+            await navigator.clipboard.writeText(textToCopy);
             copyAiResultBtn.innerText = "Đã chép ✓";
             setTimeout(() => { copyAiResultBtn.innerText = "Sao chép"; }, 2000);
         }

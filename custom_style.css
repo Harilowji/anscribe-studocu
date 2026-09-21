@@ -5,7 +5,13 @@ html, body {
     -webkit-user-select: text !important;
 }
 
-/* Paywall, banners, and upgrade overlays */
+/* Force-enable text selection everywhere on the document */
+.pc, .pc *, .pf, .pf *, .page, .page * {
+    user-select: text !important;
+    -webkit-user-select: text !important;
+}
+
+/* Paywall, banners, floating ads, and upgrade overlays */
 #upgrade-overlay,
 .banner-wrapper,
 [class*="paywall"],
@@ -18,7 +24,9 @@ html, body {
 .advertisement,
 .ad-banner,
 div[id*="ad-"],
-div[class*="ad-"] {
+div[class*="ad-"],
+#floating-banner,
+.sticky-bottom-banner {
     display: none !important;
     visibility: hidden !important;
     pointer-events: none !important;
@@ -26,7 +34,7 @@ div[class*="ad-"] {
 }
 
 /* Ensure document contents and pages stay visible and unblurred */
-.pf, .pc, #document-wrapper, div[data-page-index] {
+.pf, .pc, #document-wrapper, div[data-page-index], .page {
     display: block !important;
     visibility: visible !important;
     opacity: 1 !important;
@@ -37,7 +45,8 @@ div[class*="ad-"] {
 /* Remove CSS blur from pages */
 .blurred,
 .blurred-page,
-[class*="blur"] {
+[class*="blur"],
+[style*="filter: blur"] {
     filter: none !important;
     -webkit-filter: none !important;
     opacity: 1 !important;
