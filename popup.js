@@ -274,7 +274,7 @@ async function inPageFullFidelityEngine(autoPrint = true) {
             updateToast(`⚡ Đang nạp đủ ${pages.length} trang tài liệu...`);
             for (let i = 0; i < missing.length; i++) {
                 missing[i].scrollIntoView({ behavior: 'instant', block: 'center' });
-                await new Promise(r => setTimeout(r, 80));
+                await new Promise(r => setTimeout(r, 160));
             }
             // CRITICAL: We NEVER call window.scrollTo(0, 0) because that triggers Studocu to unmount pages!
         }
@@ -290,7 +290,7 @@ async function inPageFullFidelityEngine(autoPrint = true) {
             const computedStyle = window.getComputedStyle(source);
             
             const normalProps = [
-                'position',
+                'position', 'left', 'top', 'bottom', 'right',
                 'font-family', 'font-weight', 'font-style',
                 'color', 'background-color',
                 'text-align', 'white-space',
@@ -298,8 +298,6 @@ async function inPageFullFidelityEngine(autoPrint = true) {
                 'text-shadow', 'unicode-bidi', 'font-feature-settings', 'padding'
             ];
             
-            // CRITICAL FIX: Scale left, top, bottom, right by scaleFactor so tables and columns NEVER float outside!
-            const posScaleProps = ['left', 'top', 'bottom', 'right'];
             const scaleProps = ['font-size', 'line-height'];
             let styleString = '';
             
@@ -307,19 +305,6 @@ async function inPageFullFidelityEngine(autoPrint = true) {
                 const value = computedStyle.getPropertyValue(prop);
                 if (value && value !== 'none' && value !== 'auto' && value !== 'normal') {
                     styleString += `${prop}: ${value} !important; `;
-                }
-            });
-
-            posScaleProps.forEach(prop => {
-                const value = computedStyle.getPropertyValue(prop);
-                if (value && value !== 'auto' && value !== 'none') {
-                    const numValue = parseFloat(value);
-                    if (!isNaN(numValue) && numValue !== 0) {
-                        const unit = value.replace(numValue.toString(), '');
-                        styleString += `${prop}: ${numValue / scaleFactor}${unit} !important; `;
-                    } else {
-                        styleString += `${prop}: ${value} !important; `;
-                    }
                 }
             });
             

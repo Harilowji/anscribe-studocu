@@ -125,6 +125,10 @@ body.clean-mode-active > *:not(#clean-viewer-container):not(#std-control-bar):no
 }
 
 .layer-text .pc {
+    transform: none !important;
+    overflow: visible !important;
+    max-width: none !important;
+    max-height: none !important;
     background: transparent !important;
     background-color: transparent !important;
 }
