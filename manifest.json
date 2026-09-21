@@ -1,13 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Studocu Cleaner Pro",
-  "version": "2.1.0",
-  "description": "Công cụ học tập Studocu Pro: Tự động tải PDF siêu nét (Searchable Ctrl+F), bypass làm mờ & tích hợp AI tóm tắt, tạo trắc nghiệm ôn thi.",
+  "version": "2.3.0",
+  "description": "Công cụ học tập Studocu Pro: Tự động nạp siêu tốc, xuất PDF sắc nét 100% vector, bypass làm mờ & tích hợp AI tóm tắt, tạo trắc nghiệm.",
   "permissions": [
     "cookies",
     "scripting",
     "activeTab",
-    "downloads",
     "storage"
   ],
   "host_permissions": [

@@ -281,12 +281,40 @@ async function inPageFullFidelityEngine(autoPrint = true) {
             return missing;
         }
 
+        // Helper: Detect total document pages from page counter/inputs in Studocu UI
+        function detectTotalDocPages() {
+            try {
+                const pageInputs = document.querySelectorAll('input[type="number"], input[max]');
+                for (const inp of pageInputs) {
+                    const max = parseInt(inp.getAttribute('max'));
+                    if (max && max > 0 && max < 1000) return max;
+                }
+                const counterRegex = /(\d+)\s*(?:\/|-|\bof\b)\s*(\d+)/i;
+                const candidates = document.querySelectorAll('span, div, p');
+                for (const el of candidates) {
+                    if (el.children.length === 0 && el.innerText && el.innerText.length < 20) {
+                        const m = el.innerText.match(counterRegex);
+                        if (m) {
+                            const total = parseInt(m[2]);
+                            if (total && total > 1 && total < 1000) return total;
+                        }
+                    }
+                }
+            } catch (_) {}
+            return 0;
+        }
+
         let uniquePages = getPagesInDom();
         const initialMissing = getMissingIndices(uniquePages);
+        const detectedTotal = detectTotalDocPages();
+        const isAlreadyAtBottom = (window.scrollY + window.innerHeight >= (document.documentElement.scrollHeight || document.body.scrollHeight) - 350);
 
         // --- STEP 1: SMART PRE-CHECK (Instant Bypassing) ---
-        // If all pages were already scrolled/rendered by user, skip scrolling 100%!
-        if (uniquePages.length > 0 && initialMissing.length === 0) {
+        // Only skip scrolling if user has reached bottom OR all detected pages are already in DOM and hydrated!
+        const isFullyPreloaded = (detectedTotal > 0 && uniquePages.length >= detectedTotal && initialMissing.length === 0) ||
+                                 (isAlreadyAtBottom && uniquePages.length > 0 && initialMissing.length === 0);
+
+        if (isFullyPreloaded) {
             updateToast(`⚡ Tất cả ${uniquePages.length} trang đã sẵn sàng! Đang dựng bản in...`);
             await new Promise(r => setTimeout(r, 80));
         } else {
@@ -575,6 +603,19 @@ async function inPageFullFidelityEngine(autoPrint = true) {
                 imgClone.style.cssText = 'width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block;';
                 bgLayer.appendChild(imgClone);
                 newPage.appendChild(bgLayer);
+            } else {
+                const biDiv = page.querySelector('.bi, [class*="bg-image"]');
+                if (biDiv) {
+                    const comp = window.getComputedStyle(biDiv);
+                    if (comp.backgroundImage && comp.backgroundImage !== 'none') {
+                        const bgLayer = document.createElement('div');
+                        bgLayer.className = 'layer-bg';
+                        const divClone = biDiv.cloneNode(true);
+                        divClone.style.cssText = 'width: 100%; height: 100%; position: absolute; top: 0; left: 0; background-size: cover; background-position: top center;';
+                        bgLayer.appendChild(divClone);
+                        newPage.appendChild(bgLayer);
+                    }
+                }
             }
 
             // 2. Full Vector Text Layer (Formulas, characters, formatting intact)
