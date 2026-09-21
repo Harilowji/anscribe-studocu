@@ -1,5 +1,5 @@
-// Studocu Cleaner Pro v2.1 (Optimized Engine)
-// High-Performance Parallel Downloader & AI Study Co-Pilot
+// Studocu Cleaner Pro v2.1 (Full-Fidelity Engine)
+// Preserves 100% of Vector Text, Math Formulas, and Background Images
 // Developed by Harilowji
 
 // --- DOM References ---
@@ -10,11 +10,10 @@ const progressLabel = document.getElementById('progress-label');
 const progressPercent = document.getElementById('progress-percent');
 const progressBar = document.getElementById('progress-bar');
 
-// Downloader Elements
+// Action Buttons
 const directDownloadBtn = document.getElementById('directDownloadBtn');
 const cleanPrintBtn = document.getElementById('cleanPrintBtn');
 const clearCookiesBtn = document.getElementById('clearCookiesBtn');
-const searchableToggle = document.getElementById('searchableToggle');
 
 // AI Elements
 const aiProviderSelect = document.getElementById('aiProvider');
@@ -29,7 +28,7 @@ const aiResultTitle = document.getElementById('aiResultTitle');
 const aiResultContent = document.getElementById('aiResultContent');
 const copyAiResultBtn = document.getElementById('copyAiResultBtn');
 
-// Provider Metadata
+// Provider Config
 const PROVIDER_CONFIG = {
     'gemini': {
         url: 'https://aistudio.google.com/app/apikey',
@@ -51,7 +50,7 @@ const PROVIDER_CONFIG = {
     }
 };
 
-// --- Initialization & State Persistence ---
+// --- Initialization & Tab Switching ---
 document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         const targetId = btn.getAttribute('data-tab');
@@ -92,12 +91,9 @@ document.querySelectorAll('.theme-dot').forEach(dot => {
 });
 
 // Load Settings from Storage
-chrome.storage.local.get(['ai_provider', 'gemini_api_key', 'groq_api_key', 'searchable_pdf', 'last_active_tab', 'app_theme'], (data) => {
+chrome.storage.local.get(['ai_provider', 'gemini_api_key', 'groq_api_key', 'last_active_tab', 'app_theme'], (data) => {
     applyTheme(data.app_theme || 'emerald');
 
-    if (data.searchable_pdf !== undefined && searchableToggle) {
-        searchableToggle.checked = data.searchable_pdf;
-    }
     if (data.ai_provider && aiProviderSelect) {
         aiProviderSelect.value = data.ai_provider;
     }
@@ -107,12 +103,6 @@ chrome.storage.local.get(['ai_provider', 'gemini_api_key', 'groq_api_key', 'sear
     }
     updateAiProviderUI();
 });
-
-if (searchableToggle) {
-    searchableToggle.addEventListener('change', () => {
-        chrome.storage.local.set({ 'searchable_pdf': searchableToggle.checked });
-    });
-}
 
 // AI Provider Switching
 aiProviderSelect.addEventListener('change', () => {
@@ -187,222 +177,37 @@ async function getActiveTab() {
     return tab;
 }
 
-// Convert image blob to JPEG bytes with GPU & Canvas memory cleanup
-async function convertBlobToJpgBytes(blob, naturalWidth, naturalHeight) {
-    const imgBitmap = await createImageBitmap(blob);
-    const canvas = document.createElement('canvas');
-    canvas.width = naturalWidth || imgBitmap.width;
-    canvas.height = naturalHeight || imgBitmap.height;
-
-    const ctx = canvas.getContext('2d', { alpha: false });
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(imgBitmap, 0, 0, canvas.width, canvas.height);
-
-    imgBitmap.close(); // Immediate GPU memory release
-
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-    canvas.width = 0; // Release backing store memory
-    canvas.height = 0;
-
-    const base64 = dataUrl.split(',')[1];
-    return Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-}
-
-// Normalize Vietnamese and non-ASCII text for safe embedding in PDF WinAnsi standard font
-function toSafeAsciiText(str) {
-    if (!str) return '';
-    return str
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[đĐ]/g, m => m === 'đ' ? 'd' : 'D')
-        .replace(/[^\x20-\x7E]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
-
-// Concurrency-limited asset fetcher (downloads 4 pages in parallel with retry)
-async function fetchPageAssetsInParallel(pages, concurrency = 4, onProgress) {
-    const fetchedResults = new Array(pages.length);
-    let completed = 0;
-
-    for (let i = 0; i < pages.length; i += concurrency) {
-        const batch = pages.slice(i, i + concurrency);
-        await Promise.all(batch.map(async (page, batchIndex) => {
-            const index = i + batchIndex;
-            let blob = null;
-
-            // Attempt fetch with 1 automatic retry on failure
-            for (let attempt = 0; attempt < 2; attempt++) {
-                try {
-                    const response = await fetch(page.src);
-                    if (response.ok) {
-                        blob = await response.blob();
-                        break;
-                    }
-                } catch (err) {
-                    if (attempt === 0) await new Promise(r => setTimeout(r, 300));
-                }
-            }
-
-            if (blob) {
-                fetchedResults[index] = { ...page, blob };
-            } else {
-                console.warn(`Không thể tải ảnh trang ${index + 1}`);
-                fetchedResults[index] = null;
-            }
-
-            completed++;
-            if (onProgress) onProgress(completed, pages.length);
-        }));
-    }
-
-    return fetchedResults;
-}
-
 // -------------------------------------------------------------
-// 1. HIGH-SPEED DIRECT PDF DOWNLOAD (Parallel + Searchable)
+// 1. FULL-FIDELITY VECTOR PDF ENGINE (Auto-Scroller + Deep DOM Clone)
+// Preserves 100% of all pages, vector fonts, formulas & images
 // -------------------------------------------------------------
 directDownloadBtn.addEventListener('click', async () => {
     try {
         const tab = await getActiveTab();
         setButtonsDisabled(true);
-        setStatus("Đang quét và nạp các trang tài liệu...", "processing");
-        showProgress("Tự động cuộn nạp trang...", 5);
+        setStatus("Đang tự động nạp 100% trang tài liệu...", "processing");
+        showProgress("Bắt đầu nạp trang...", 10);
 
-        const isSearchable = searchableToggle ? searchableToggle.checked : true;
+        // Inject viewer styles first
+        await chrome.scripting.insertCSS({
+            target: { tabId: tab.id },
+            files: ["viewer_styles.css"]
+        });
 
-        // Step 1: Scrape in-page
+        // Run in-page full-fidelity reconstruction
         const results = await chrome.scripting.executeScript({
             target: { tabId: tab.id },
-            func: inPageScraperRunner,
-            args: [isSearchable]
+            func: inPageFullFidelityEngine
         });
 
         const res = results && results[0] ? results[0].result : null;
         if (!res || !res.success) {
-            throw new Error(res && res.error ? res.error : "Không thể quét được trang tài liệu.");
+            throw new Error(res && res.error ? res.error : "Không thể tạo tài liệu đầy đủ.");
         }
 
-        const { title, pages } = res;
-        if (!pages || pages.length === 0) {
-            throw new Error("Không tìm thấy hình ảnh trang nào.");
-        }
-
-        setStatus(`Tìm thấy ${pages.length} trang. Đang tải song song...`, "processing");
-        showProgress("Bắt đầu tải các trang...", 25);
-
-        // Step 2: Parallel Fetch (4x speed boost)
-        const assets = await fetchPageAssetsInParallel(pages, 4, (done, total) => {
-            const progress = 25 + Math.round((done / total) * 45);
-            showProgress(`Đang tải trang ${done}/${total}...`, progress);
-        });
-
-        setStatus("Đang đóng gói cấu trúc PDF...", "processing");
-        showProgress("Khởi tạo file PDF...", 75);
-
-        // Step 3: PDF Document Assembly
-        if (typeof PDFLib === 'undefined' || !PDFLib.PDFDocument) {
-            throw new Error("Thư viện PDF-Lib chưa sẵn sàng.");
-        }
-
-        const pdfDoc = await PDFLib.PDFDocument.create();
-        const font = isSearchable ? await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica) : null;
-        let successCount = 0;
-
-        for (let i = 0; i < assets.length; i++) {
-            const item = assets[i];
-            if (!item || !item.blob) continue;
-
-            const pageNum = i + 1;
-            const progress = 75 + Math.round((pageNum / assets.length) * 20);
-            showProgress(`Ghép trang ${pageNum}/${assets.length}...`, progress);
-
-            try {
-                const naturalWidth = item.width || 800;
-                const naturalHeight = item.height || 1130;
-                let embeddedImage;
-
-                if (item.blob.type === 'image/jpeg' || item.src.toLowerCase().endsWith('.jpg') || item.src.toLowerCase().endsWith('.jpeg')) {
-                    const buffer = await item.blob.arrayBuffer();
-                    embeddedImage = await pdfDoc.embedJpg(buffer).catch(async () => {
-                        const jpgBytes = await convertBlobToJpgBytes(item.blob, naturalWidth, naturalHeight);
-                        return pdfDoc.embedJpg(jpgBytes);
-                    });
-                } else if (item.blob.type === 'image/png' || item.src.toLowerCase().endsWith('.png')) {
-                    const buffer = await item.blob.arrayBuffer();
-                    embeddedImage = await pdfDoc.embedPng(buffer).catch(async () => {
-                        const jpgBytes = await convertBlobToJpgBytes(item.blob, naturalWidth, naturalHeight);
-                        return pdfDoc.embedJpg(jpgBytes);
-                    });
-                } else {
-                    const jpgBytes = await convertBlobToJpgBytes(item.blob, naturalWidth, naturalHeight);
-                    embeddedImage = await pdfDoc.embedJpg(jpgBytes);
-                }
-
-                const pdfPage = pdfDoc.addPage([naturalWidth, naturalHeight]);
-                pdfPage.drawImage(embeddedImage, {
-                    x: 0,
-                    y: 0,
-                    width: naturalWidth,
-                    height: naturalHeight
-                });
-
-                // Embed Invisible Searchable Text Layer (Safe normalized ASCII to avoid WinAnsi crashes)
-                if (isSearchable && font && item.textLines && item.textLines.length > 0) {
-                    for (const line of item.textLines) {
-                        const safeText = toSafeAsciiText(line.text);
-                        if (!safeText) continue;
-                        const fontSize = Math.max(8, Math.min(24, line.size || 12));
-                        const yCoord = Math.max(0, naturalHeight - line.y - fontSize);
-
-                        pdfPage.drawText(safeText, {
-                            x: Math.max(0, line.x),
-                            y: yCoord,
-                            size: fontSize,
-                            font: font,
-                            opacity: 0.001
-                        });
-                    }
-                }
-
-                successCount++;
-            } catch (err) {
-                console.warn(`Lỗi ghép trang ${pageNum}:`, err);
-            }
-        }
-
-        if (successCount === 0) {
-            throw new Error("Không thể tạo trang PDF nào.");
-        }
-
-        showProgress("Lưu tệp PDF...", 98);
-        const pdfBytes = await pdfDoc.save();
-        const pdfBlob = new Blob([pdfBytes], { type: 'application/pdf' });
-        const downloadUrl = URL.createObjectURL(pdfBlob);
-        const filename = `${title}.pdf`;
-
-        if (chrome.downloads && chrome.downloads.download) {
-            await chrome.downloads.download({
-                url: downloadUrl,
-                filename: filename,
-                saveAs: false
-            });
-        } else {
-            const a = document.createElement('a');
-            a.href = downloadUrl;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            setTimeout(() => {
-                document.body.removeChild(a);
-                URL.revokeObjectURL(downloadUrl);
-            }, 10000);
-        }
-
-        showProgress("Hoàn tất!", 100);
-        setStatus(`Thành công! Đã xuất ${successCount}/${pages.length} trang.`, "normal");
-        setTimeout(hideProgress, 3500);
+        showProgress("Hoàn tất! Mở hộp thoại in...", 100);
+        setStatus(`Thành công! Đã nạp đầy đủ ${res.pageCount} trang.`, "normal");
+        setTimeout(hideProgress, 4000);
 
     } catch (e) {
         setStatus("Lỗi: " + e.message, "error");
@@ -412,125 +217,287 @@ directDownloadBtn.addEventListener('click', async () => {
     }
 });
 
-// Robust in-page scraper handling images, CSS backgrounds, and SVGs
-async function inPageScraperRunner(isSearchable) {
+// Full Fidelity Engine running in the tab
+async function inPageFullFidelityEngine() {
     try {
-        const title = (document.title || "Studocu_Document")
-            .replace(/\s*[-–|•]\s*Studocu.*$/i, '')
-            .replace(/[\/\\:*?"<>|]/g, "_")
-            .replace(/\s+/g, " ")
-            .trim() || "Studocu_Document";
-
-        // 1. Auto-scroll with human-like jittering
+        // 1. Smart Auto-Scroll: Force-render all lazy-loaded pages into DOM
         let lastHeight = 0;
         let noChangeCount = 0;
 
-        for (let i = 0; i < 40; i++) {
+        for (let i = 0; i < 50; i++) {
             const currentHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
-            const randomStep = 550 + Math.floor(Math.random() * 200);
-            window.scrollBy(0, randomStep);
+            window.scrollBy(0, 700);
 
             if (currentHeight === lastHeight) {
                 noChangeCount++;
-                if (noChangeCount >= 4) break;
+                if (noChangeCount >= 4) break; // Bottom reached
             } else {
                 noChangeCount = 0;
             }
 
             lastHeight = currentHeight;
-            const randomDelay = 130 + Math.floor(Math.random() * 100);
-            await new Promise(r => setTimeout(r, randomDelay));
+            await new Promise(r => setTimeout(r, 120));
         }
 
         window.scrollTo(0, 0);
-        await new Promise(r => setTimeout(r, 400));
+        await new Promise(r => setTimeout(r, 300));
 
-        // 2. Scan page containers
-        let pageNodes = Array.from(document.querySelectorAll('div[data-page-index]'));
-        if (pageNodes.length === 0) {
-            pageNodes = Array.from(document.querySelectorAll('.pf, .page, #document-wrapper > div'));
-        }
-
-        if (pageNodes.length === 0) {
-            return { success: false, error: "Không tìm thấy trang tài liệu nào trên trang này." };
-        }
-
-        // 3. Extract asset sources and text
-        const pages = [];
-        for (let index = 0; index < pageNodes.length; index++) {
-            const node = pageNodes[index];
-            let imgSrc = null;
-
-            // Strategy A: Standard img tag
-            const img = node.querySelector('img.bi, img[src*="cloudfront"], img[src*="studocu"], img');
-            if (img && img.src && !img.src.startsWith('data:image/svg')) {
-                imgSrc = img.src;
-            }
-
-            // Strategy B: CSS background-image
-            if (!imgSrc) {
-                const bgNode = node.querySelector('.bi, .bg, div[style*="background-image"]');
-                if (bgNode) {
-                    const bg = window.getComputedStyle(bgNode).backgroundImage;
-                    const match = bg.match(/url\(["']?([^"']+)["']?\)/);
-                    if (match && match[1]) imgSrc = match[1];
-                }
-            }
-
-            if (!imgSrc) continue;
-
-            // Attempt unblur on CloudFront URLs
-            let cleanSrc = imgSrc;
-            if (cleanSrc.includes('/blurred/')) {
-                cleanSrc = cleanSrc.replace('/blurred/', '/');
-            }
-
-            const width = (img && img.naturalWidth) || node.clientWidth || 800;
-            const height = (img && img.naturalHeight) || node.clientHeight || 1130;
-
-            const textLines = [];
-            if (isSearchable) {
-                let textNodes = Array.from(node.querySelectorAll('.t'));
-                if (textNodes.length === 0) {
-                    textNodes = Array.from(node.querySelectorAll('.pc > div, .pf > div'));
-                }
-
-                const nodeRect = node.getBoundingClientRect();
-                const scaleX = nodeRect.width > 0 ? (width / nodeRect.width) : 1;
-                const scaleY = nodeRect.height > 0 ? (height / nodeRect.height) : 1;
-
-                textNodes.forEach(t => {
-                    const str = t.innerText || t.textContent || '';
-                    if (str.trim().length > 0) {
-                        const rect = t.getBoundingClientRect();
-                        textLines.push({
-                            text: str,
-                            x: Math.max(0, (rect.left - nodeRect.left) * scaleX),
-                            y: Math.max(0, (rect.top - nodeRect.top) * scaleY),
-                            size: (parseFloat(window.getComputedStyle(t).fontSize) || 12) * scaleY
-                        });
-                    }
-                });
-            }
-
-            pages.push({
-                index: index + 1,
-                src: cleanSrc,
-                width: width,
-                height: height,
-                textLines: textLines
-            });
+        // 2. Identify all pages
+        let pages = Array.from(document.querySelectorAll('div[data-page-index]'));
+        if (pages.length === 0) {
+            pages = Array.from(document.querySelectorAll('.pf, .page'));
         }
 
         if (pages.length === 0) {
-            return { success: false, error: "Tài liệu chưa nạp xong ảnh hoặc bị bảo vệ đặc biệt." };
+            return { success: false, error: "Không tìm thấy trang tài liệu nào trên trang này." };
         }
 
-        return {
-            success: true,
-            title: title,
-            pages: pages
-        };
+        // 3. Remove paywalls & overlays
+        document.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], .advertisement, .ad-banner').forEach(el => {
+            el.remove();
+        });
+
+        // 4. Deep Clone Engine (Preserving vector fonts, math equations, and background images)
+        const SCALE_FACTOR = 4;
+        const HEIGHT_SCALE_DIVISOR = 4;
+
+        function copyComputedStyle(source, target, scaleFactor, shouldScaleHeight = false, shouldScaleWidth = false, heightScaleDivisor = 4, widthScaleDivisor = 4, shouldScaleMargin = false, marginScaleDivisor = 4) {
+            const computedStyle = window.getComputedStyle(source);
+            
+            const normalProps = [
+                'position', 'left', 'top', 'bottom', 'right',
+                'font-family', 'font-weight', 'font-style',
+                'color', 'background-color',
+                'text-align', 'white-space',
+                'display', 'visibility', 'opacity', 'z-index',
+                'text-shadow', 'unicode-bidi', 'font-feature-settings', 'padding'
+            ];
+            
+            const scaleProps = ['font-size', 'line-height'];
+            let styleString = '';
+            
+            normalProps.forEach(prop => {
+                const value = computedStyle.getPropertyValue(prop);
+                if (value && value !== 'none' && value !== 'auto' && value !== 'normal') {
+                    styleString += `${prop}: ${value} !important; `;
+                }
+            });
+            
+            const widthValue = computedStyle.getPropertyValue('width');
+            if (widthValue && widthValue !== 'none' && widthValue !== 'auto') {
+                if (shouldScaleWidth) {
+                    const numValue = parseFloat(widthValue);
+                    if (!isNaN(numValue) && numValue > 0) {
+                        const unit = widthValue.replace(numValue.toString(), '');
+                        styleString += `width: ${numValue / widthScaleDivisor}${unit} !important; `;
+                    } else {
+                        styleString += `width: ${widthValue} !important; `;
+                    }
+                } else {
+                    styleString += `width: ${widthValue} !important; `;
+                }
+            }
+            
+            const heightValue = computedStyle.getPropertyValue('height');
+            if (heightValue && heightValue !== 'none' && heightValue !== 'auto') {
+                if (shouldScaleHeight) {
+                    const numValue = parseFloat(heightValue);
+                    if (!isNaN(numValue) && numValue > 0) {
+                        const unit = heightValue.replace(numValue.toString(), '');
+                        styleString += `height: ${numValue / heightScaleDivisor}${unit} !important; `;
+                    } else {
+                        styleString += `height: ${heightValue} !important; `;
+                    }
+                } else {
+                    styleString += `height: ${heightValue} !important; `;
+                }
+            }
+            
+            ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'].forEach(prop => {
+                const value = computedStyle.getPropertyValue(prop);
+                if (value && value !== 'auto') {
+                    const numValue = parseFloat(value);
+                    if (!isNaN(numValue)) {
+                        if (shouldScaleMargin && numValue !== 0) {
+                            const unit = value.replace(numValue.toString(), '');
+                            styleString += `${prop}: ${numValue / marginScaleDivisor}${unit} !important; `;
+                        } else {
+                            styleString += `${prop}: ${value} !important; `;
+                        }
+                    }
+                }
+            });
+            
+            scaleProps.forEach(prop => {
+                const value = computedStyle.getPropertyValue(prop);
+                if (value && value !== 'none' && value !== 'auto' && value !== 'normal') {
+                    const numValue = parseFloat(value);
+                    if (!isNaN(numValue) && numValue !== 0) {
+                        const unit = value.replace(numValue.toString(), '');
+                        styleString += `${prop}: ${numValue / scaleFactor}${unit} !important; `;
+                    } else {
+                        styleString += `${prop}: ${value} !important; `;
+                    }
+                }
+            });
+            
+            const transformOrigin = computedStyle.getPropertyValue('transform-origin');
+            if (transformOrigin) {
+                styleString += `transform-origin: ${transformOrigin} !important; -webkit-transform-origin: ${transformOrigin} !important; `;
+            }
+            
+            styleString += 'overflow: visible !important; max-width: none !important; max-height: none !important; clip: auto !important; clip-path: none !important; ';
+            target.style.cssText += styleString;
+        }
+
+        function deepCloneWithStyles(element, scaleFactor, heightScaleDivisor, depth = 0) {
+            const clone = element.cloneNode(false);
+            const hasTextClass = element.classList && element.classList.contains('t');
+            const hasUnderscoreClass = element.classList && element.classList.contains('_');
+            
+            const shouldScaleMargin = element.tagName === 'SPAN' && 
+                                       element.classList && 
+                                       element.classList.contains('_') &&
+                                       Array.from(element.classList).some(cls => /^_(?:\d+[a-z]*|[a-z]+\d*)$/i.test(cls));
+            
+            copyComputedStyle(element, clone, scaleFactor, hasTextClass, hasUnderscoreClass, heightScaleDivisor, 4, shouldScaleMargin, scaleFactor);
+            
+            if (element.classList && element.classList.contains('pc')) {
+                clone.style.setProperty('transform', 'none', 'important');
+                clone.style.setProperty('-webkit-transform', 'none', 'important');
+                clone.style.setProperty('overflow', 'visible', 'important');
+                clone.style.setProperty('max-width', 'none', 'important');
+                clone.style.setProperty('max-height', 'none', 'important');
+            }
+            
+            if (element.childNodes.length === 1 && element.childNodes[0].nodeType === 3) {
+                clone.textContent = element.textContent;
+            } else {
+                element.childNodes.forEach(child => {
+                    if (child.nodeType === 1) {
+                        clone.appendChild(deepCloneWithStyles(child, scaleFactor, heightScaleDivisor, depth + 1));
+                    } else if (child.nodeType === 3) {
+                        clone.appendChild(child.cloneNode(true));
+                    }
+                });
+            }
+            return clone;
+        }
+
+        // Clean existing viewer container if any
+        const existingViewer = document.getElementById('clean-viewer-container');
+        if (existingViewer) existingViewer.remove();
+        const existingToolbar = document.getElementById('std-control-bar');
+        if (existingToolbar) existingToolbar.remove();
+
+        document.body.classList.add('clean-mode-active');
+
+        // Floating Toolbar
+        function closeCleanViewer() {
+            document.body.classList.remove('clean-mode-active');
+            const v = document.getElementById('clean-viewer-container');
+            if (v) v.remove();
+            const tb = document.getElementById('std-control-bar');
+            if (tb) tb.remove();
+            window.removeEventListener('keydown', handleKey);
+        }
+
+        function handleKey(e) {
+            if (e.key === 'Escape') closeCleanViewer();
+        }
+        window.addEventListener('keydown', handleKey);
+
+        const toolbar = document.createElement('div');
+        toolbar.id = 'std-control-bar';
+        toolbar.innerHTML = `
+            <button id="std-print-trigger">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                In / Lưu PDF
+            </button>
+            <button id="std-close-trigger" class="btn-close">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                Thoát (ESC)
+            </button>
+        `;
+        document.body.appendChild(toolbar);
+
+        document.getElementById('std-print-trigger').onclick = () => window.print();
+        document.getElementById('std-close-trigger').onclick = closeCleanViewer;
+
+        // Build document container
+        const viewerContainer = document.createElement('div');
+        viewerContainer.id = 'clean-viewer-container';
+
+        let successCount = 0;
+        pages.forEach((page, index) => {
+            const pc = page.querySelector('.pc');
+            let width = 595.3;
+            let height = 841.9;
+
+            if (pc) {
+                const pcStyle = window.getComputedStyle(pc);
+                const pcWidth = parseFloat(pcStyle.width);
+                const pcHeight = parseFloat(pcStyle.height);
+                
+                if (!isNaN(pcWidth) && pcWidth > 0 && !isNaN(pcHeight) && pcHeight > 0) {
+                    width = pcWidth;
+                    height = pcHeight;
+                } else {
+                    const rect = pc.getBoundingClientRect();
+                    if (rect.width > 10 && rect.height > 10) {
+                        width = rect.width;
+                        height = rect.height;
+                    }
+                }
+            }
+            
+            const newPage = document.createElement('div');
+            newPage.className = 'std-page';
+            newPage.id = `page-${index + 1}`;
+            newPage.setAttribute('data-page-number', index + 1);
+            
+            newPage.style.width = width + 'px';
+            newPage.style.height = height + 'px';
+
+            // 1. Background Image Layer
+            const originalImg = page.querySelector('img.bi') || page.querySelector('img');
+            if (originalImg) {
+                const bgLayer = document.createElement('div');
+                bgLayer.className = 'layer-bg';
+                const imgClone = originalImg.cloneNode(true);
+                imgClone.style.cssText = 'width: 100%; height: 100%; object-fit: cover; object-position: top center';
+                bgLayer.appendChild(imgClone);
+                newPage.appendChild(bgLayer);
+            }
+
+            // 2. Full Vector Text Layer (Formulas, characters, formatting intact)
+            const originalPc = page.querySelector('.pc');
+            if (originalPc) {
+                const textLayer = document.createElement('div');
+                textLayer.className = 'layer-text';
+                const pcClone = deepCloneWithStyles(originalPc, SCALE_FACTOR, HEIGHT_SCALE_DIVISOR);
+                
+                pcClone.querySelectorAll('img').forEach(img => img.style.display = 'none');
+                textLayer.appendChild(pcClone);
+                newPage.appendChild(textLayer);
+            }
+
+            viewerContainer.appendChild(newPage);
+            successCount++;
+        });
+
+        document.body.appendChild(viewerContainer);
+
+        // Wait for all images to decode
+        const imgs = Array.from(viewerContainer.querySelectorAll('img'));
+        await Promise.all(imgs.map(i => i.decode().catch(() => {})));
+
+        // Automatically trigger print dialog
+        setTimeout(() => {
+            window.print();
+        }, 500);
+
+        return { success: true, pageCount: successCount };
 
     } catch (err) {
         return { success: false, error: err.message };
@@ -538,25 +505,30 @@ async function inPageScraperRunner(isSearchable) {
 }
 
 // -------------------------------------------------------------
-// 2. CLEAN VIEWER (With Keyboard Shortcuts ESC / P)
+// 2. SECONDARY ACTION: CLEAN PRINT VIEWER
 // -------------------------------------------------------------
 cleanPrintBtn.addEventListener('click', async () => {
     try {
         const tab = await getActiveTab();
         setButtonsDisabled(true);
-        setStatus("Đang mở chế độ in sạch...", "processing");
+        setStatus("Đang mở chế độ đọc sạch...", "processing");
 
         await chrome.scripting.insertCSS({
             target: { tabId: tab.id },
             files: ["viewer_styles.css"]
         });
 
-        await chrome.scripting.executeScript({
+        const results = await chrome.scripting.executeScript({
             target: { tabId: tab.id },
-            func: runEnhancedCleanViewer
+            func: inPageFullFidelityEngine
         });
 
-        setStatus("Đã mở chế độ in sạch (Bấm ESC để thoát).", "normal");
+        const res = results && results[0] ? results[0].result : null;
+        if (res && res.success) {
+            setStatus(`Đã mở chế độ đọc sạch (${res.pageCount} trang).`, "normal");
+        } else {
+            setStatus(res && res.error ? res.error : "Không thể mở trang.", "error");
+        }
     } catch (e) {
         setStatus("Lỗi: " + e.message, "error");
     } finally {
@@ -564,110 +536,8 @@ cleanPrintBtn.addEventListener('click', async () => {
     }
 });
 
-async function runEnhancedCleanViewer() {
-    const existingViewer = document.getElementById('clean-viewer-container');
-    if (existingViewer) existingViewer.remove();
-    const existingToolbar = document.getElementById('std-control-bar');
-    if (existingToolbar) existingToolbar.remove();
-
-    const pages = document.querySelectorAll('div[data-page-index], .pf');
-    if (pages.length === 0) {
-        alert("⚠️ Không tìm thấy trang nào.\nHãy cuộn chuột để trang nạp nội dung trước.");
-        return;
-    }
-
-    document.body.classList.add('clean-mode-active');
-
-    function closeCleanViewer() {
-        document.body.classList.remove('clean-mode-active');
-        const v = document.getElementById('clean-viewer-container');
-        if (v) v.remove();
-        const tb = document.getElementById('std-control-bar');
-        if (tb) tb.remove();
-        window.removeEventListener('keydown', handleKey);
-    }
-
-    function handleKey(e) {
-        if (e.key === 'Escape') closeCleanViewer();
-    }
-    window.addEventListener('keydown', handleKey);
-
-    const toolbar = document.createElement('div');
-    toolbar.id = 'std-control-bar';
-    toolbar.innerHTML = `
-        <button id="std-print-trigger">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-            In / Lưu PDF
-        </button>
-        <button id="std-close-trigger" class="btn-close">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            Thoát (ESC)
-        </button>
-    `;
-    document.body.appendChild(toolbar);
-
-    document.getElementById('std-print-trigger').onclick = () => window.print();
-    document.getElementById('std-close-trigger').onclick = closeCleanViewer;
-
-    const viewerContainer = document.createElement('div');
-    viewerContainer.id = 'clean-viewer-container';
-
-    pages.forEach((page, index) => {
-        const pc = page.querySelector('.pc') || page;
-        let width = 595.3;
-        let height = 841.9;
-
-        if (pc) {
-            const pcStyle = window.getComputedStyle(pc);
-            const pcW = parseFloat(pcStyle.width);
-            const pcH = parseFloat(pcStyle.height);
-            if (!isNaN(pcW) && pcW > 0 && !isNaN(pcH) && pcH > 0) {
-                width = pcW;
-                height = pcH;
-            }
-        }
-
-        const newPage = document.createElement('div');
-        newPage.className = 'std-page';
-        newPage.id = `std-clean-page-${index + 1}`;
-        newPage.style.width = width + 'px';
-        newPage.style.height = height + 'px';
-
-        const img = page.querySelector('img.bi') || page.querySelector('img');
-        if (img) {
-            const bgLayer = document.createElement('div');
-            bgLayer.className = 'layer-bg';
-            const imgClone = img.cloneNode(true);
-            imgClone.style.cssText = 'width: 100%; height: 100%; object-fit: cover; object-position: top center';
-            bgLayer.appendChild(imgClone);
-            newPage.appendChild(bgLayer);
-        }
-
-        const originalPc = page.querySelector('.pc');
-        if (originalPc) {
-            const textLayer = document.createElement('div');
-            textLayer.className = 'layer-text';
-            const pcClone = originalPc.cloneNode(true);
-            pcClone.querySelectorAll('img').forEach(i => i.remove());
-            textLayer.appendChild(pcClone);
-            newPage.appendChild(textLayer);
-        }
-
-        viewerContainer.appendChild(newPage);
-    });
-
-    document.body.appendChild(viewerContainer);
-
-    const imgs = Array.from(viewerContainer.querySelectorAll('img'));
-    await Promise.all(imgs.map(i => i.decode().catch(() => {})));
-
-    setTimeout(() => {
-        window.print();
-    }, 400);
-}
-
 // -------------------------------------------------------------
-// 3. TARGETED COOKIE RESET
+// 3. TARGETED COOKIE RESET & UNBLUR
 // -------------------------------------------------------------
 clearCookiesBtn.addEventListener('click', async () => {
     try {
@@ -701,10 +571,10 @@ clearCookiesBtn.addEventListener('click', async () => {
 });
 
 // -------------------------------------------------------------
-// 4. AI STUDY CO-PILOT (Optimized Context Window & Markdown Renderer)
+// 4. AI STUDY CO-PILOT (Gemini 2.0 Flash & Groq Llama 3.3)
 // -------------------------------------------------------------
 
-// Extract up to 35,000 characters of clean text from document
+// Extract clean text from document
 async function extractDocumentText() {
     const tab = await getActiveTab();
     const results = await chrome.scripting.executeScript({
@@ -727,7 +597,7 @@ async function extractDocumentText() {
     return text.substring(0, 35000);
 }
 
-// Lightweight Markdown Formatter for clean rendering
+// Lightweight Markdown Formatter
 function renderCleanMarkdown(raw) {
     if (!raw) return '';
     return raw
@@ -743,7 +613,7 @@ function renderCleanMarkdown(raw) {
         .replace(/\n/g, '<br>');
 }
 
-// Call AI Model (Gemini / Groq)
+// Call AI API
 async function callAiApi(prompt, systemInstruction = "") {
     const provider = aiProviderSelect.value;
     
@@ -803,7 +673,7 @@ async function callAiApi(prompt, systemInstruction = "") {
     }
 }
 
-// Display AI Results with Markdown
+// Display AI Results
 function displayAiResult(title, rawContent) {
     if (aiResultBox) aiResultBox.classList.remove('hidden');
     if (aiResultTitle) aiResultTitle.innerText = title;
