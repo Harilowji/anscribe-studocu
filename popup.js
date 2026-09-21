@@ -382,137 +382,16 @@ async function inPageFullFidelityEngine(autoPrint = true) {
             el.remove();
         });
 
-        // 5. Deep Clone Engine (Preserving vector fonts, math equations, tables, and background images)
-        const SCALE_FACTOR = 4;
-        const HEIGHT_SCALE_DIVISOR = 4;
+        // Ensure all document stylesheets and font-faces are preserved globally
+        document.querySelectorAll('style, link[rel="stylesheet"]').forEach(s => {
+            if (!document.head.contains(s)) {
+                try {
+                    document.head.appendChild(s.cloneNode(true));
+                } catch (_) {}
+            }
+        });
 
-        function copyComputedStyle(source, target, scaleFactor, shouldScaleHeight = false, shouldScaleWidth = false, heightScaleDivisor = 4, widthScaleDivisor = 4, shouldScaleMargin = false, marginScaleDivisor = 4) {
-            const computedStyle = window.getComputedStyle(source);
-            
-            const normalProps = [
-                'position', 'left', 'top', 'bottom', 'right',
-                'font-family', 'font-weight', 'font-style',
-                'color', 'background-color',
-                'background-image', 'background-size', 'background-position', 'background-repeat',
-                'text-align', 'white-space', 'letter-spacing', 'word-spacing', 'text-decoration',
-                'display', 'visibility', 'opacity', 'z-index',
-                'text-shadow', 'unicode-bidi', 'font-feature-settings', 'padding',
-                'border', 'border-top', 'border-bottom', 'border-left', 'border-right',
-                'border-collapse', 'box-sizing'
-            ];
-            
-            const scaleProps = ['font-size', 'line-height'];
-            let styleString = '';
-            
-            normalProps.forEach(prop => {
-                const value = computedStyle.getPropertyValue(prop);
-                if (value && value !== 'none' && value !== 'auto' && value !== 'normal') {
-                    styleString += `${prop}: ${value} !important; `;
-                }
-            });
-            
-            const widthValue = computedStyle.getPropertyValue('width');
-            if (widthValue && widthValue !== 'none' && widthValue !== 'auto') {
-                if (shouldScaleWidth) {
-                    const numValue = parseFloat(widthValue);
-                    if (!isNaN(numValue) && numValue > 0) {
-                        const unit = widthValue.replace(numValue.toString(), '');
-                        styleString += `width: ${numValue / widthScaleDivisor}${unit} !important; `;
-                    } else {
-                        styleString += `width: ${widthValue} !important; `;
-                    }
-                } else {
-                    styleString += `width: ${widthValue} !important; `;
-                }
-            }
-            
-            const heightValue = computedStyle.getPropertyValue('height');
-            if (heightValue && heightValue !== 'none' && heightValue !== 'auto') {
-                if (shouldScaleHeight) {
-                    const numValue = parseFloat(heightValue);
-                    if (!isNaN(numValue) && numValue > 0) {
-                        const unit = heightValue.replace(numValue.toString(), '');
-                        styleString += `height: ${numValue / heightScaleDivisor}${unit} !important; `;
-                    } else {
-                        styleString += `height: ${heightValue} !important; `;
-                    }
-                } else {
-                    styleString += `height: ${heightValue} !important; `;
-                }
-            }
-            
-            ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'].forEach(prop => {
-                const value = computedStyle.getPropertyValue(prop);
-                if (value && value !== 'auto') {
-                    const numValue = parseFloat(value);
-                    if (!isNaN(numValue)) {
-                        if (shouldScaleMargin && numValue !== 0) {
-                            const unit = value.replace(numValue.toString(), '');
-                            styleString += `${prop}: ${numValue / marginScaleDivisor}${unit} !important; `;
-                        } else {
-                            styleString += `${prop}: ${value} !important; `;
-                        }
-                    }
-                }
-            });
-            
-            scaleProps.forEach(prop => {
-                const value = computedStyle.getPropertyValue(prop);
-                if (value && value !== 'none' && value !== 'auto' && value !== 'normal') {
-                    const numValue = parseFloat(value);
-                    if (!isNaN(numValue) && numValue !== 0) {
-                        const unit = value.replace(numValue.toString(), '');
-                        styleString += `${prop}: ${numValue / scaleFactor}${unit} !important; `;
-                    } else {
-                        styleString += `${prop}: ${value} !important; `;
-                    }
-                }
-            });
-            
-            const transformOrigin = computedStyle.getPropertyValue('transform-origin');
-            if (transformOrigin) {
-                styleString += `transform-origin: ${transformOrigin} !important; -webkit-transform-origin: ${transformOrigin} !important; `;
-            }
-            
-            styleString += 'overflow: visible !important; max-width: none !important; max-height: none !important; clip: auto !important; clip-path: none !important; ';
-            target.style.cssText += styleString;
-        }
-
-        function deepCloneWithStyles(element, scaleFactor, heightScaleDivisor, depth = 0) {
-            const clone = element.cloneNode(false);
-            const hasTextClass = element.classList && element.classList.contains('t');
-            const hasUnderscoreClass = element.classList && element.classList.contains('_');
-            
-            const shouldScaleMargin = element.tagName === 'SPAN' && 
-                                       element.classList && 
-                                       element.classList.contains('_') &&
-                                       Array.from(element.classList).some(cls => /^_(?:\d+[a-z]*|[a-z]+\d*)$/i.test(cls));
-            
-            copyComputedStyle(element, clone, scaleFactor, hasTextClass, hasUnderscoreClass, heightScaleDivisor, 4, shouldScaleMargin, scaleFactor);
-            
-            if (element.classList && element.classList.contains('pc')) {
-                clone.style.setProperty('transform', 'none', 'important');
-                clone.style.setProperty('-webkit-transform', 'none', 'important');
-                clone.style.setProperty('overflow', 'visible', 'important');
-                clone.style.setProperty('max-width', 'none', 'important');
-                clone.style.setProperty('max-height', 'none', 'important');
-            }
-            
-            if (element.childNodes.length === 1 && element.childNodes[0].nodeType === 3) {
-                clone.textContent = element.textContent;
-            } else {
-                element.childNodes.forEach(child => {
-                    if (child.nodeType === 1) {
-                        clone.appendChild(deepCloneWithStyles(child, scaleFactor, heightScaleDivisor, depth + 1));
-                    } else if (child.nodeType === 3) {
-                        clone.appendChild(child.cloneNode(true));
-                    }
-                });
-            }
-            return clone;
-        }
-
-        // Clean existing viewer container if any
+        // 5. Clean existing viewer container if any
         const existingViewer = document.getElementById('clean-viewer-container');
         if (existingViewer) existingViewer.remove();
         const existingToolbar = document.getElementById('std-control-bar');
@@ -555,82 +434,63 @@ async function inPageFullFidelityEngine(autoPrint = true) {
         document.getElementById('std-print-trigger').onclick = () => window.print();
         document.getElementById('std-close-trigger').onclick = closeCleanViewer;
 
-        // Build document container
+        // 6. Build Pixel-Perfect Document Container (Native DOM Clones with 100% Math, Table & Font Alignment)
         const viewerContainer = document.createElement('div');
         viewerContainer.id = 'clean-viewer-container';
 
+        // Inherit wrapper classes from original document container if present
+        const origWrapper = document.querySelector('#document-wrapper, #page-container, [data-test-selector="document-viewer"]');
+        if (origWrapper && origWrapper.className) {
+            origWrapper.className.split(' ').forEach(cls => {
+                if (cls && !cls.includes('blur') && !cls.includes('paywall')) viewerContainer.classList.add(cls);
+            });
+        }
+
         let successCount = 0;
         uniquePages.forEach((page, index) => {
-            const pc = page.querySelector('.pc');
-            let width = 595.3;
-            let height = 841.9;
+            // Find the page frame (.pf) or use the page container
+            const pf = page.querySelector('.pf') || page;
 
-            if (pc) {
-                const pcStyle = window.getComputedStyle(pc);
-                const pcWidth = parseFloat(pcStyle.width);
-                const pcHeight = parseFloat(pcStyle.height);
-                
-                if (!isNaN(pcWidth) && pcWidth > 0 && !isNaN(pcHeight) && pcHeight > 0) {
-                    width = pcWidth;
-                    height = pcHeight;
-                } else {
-                    const rect = pc.getBoundingClientRect();
-                    if (rect.width > 10 && rect.height > 10) {
-                        width = rect.width;
-                        height = rect.height;
-                    }
-                }
+            // Clone native node with 100% fidelity (preserves exact classes, transforms, matrices, kerning & font sizes)
+            const pageClone = pf.cloneNode(true);
+
+            // Strip any paywall banners, upgrades, ads, overlays inside the cloned page
+            pageClone.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], [data-test-selector*="paywall"], .viewer-overlay, .premium_banner, .advertisement, .ad-banner').forEach(el => el.remove());
+
+            // Remove blur classes and filters
+            pageClone.querySelectorAll('.blurred, .blurred-page, [class*="blur"]').forEach(el => {
+                el.classList.remove('blurred', 'blurred-page');
+                el.style.filter = 'none';
+                el.style.webkitFilter = 'none';
+            });
+
+            // Ensure all images (background and embedded) have valid eager src and async decoding
+            pageClone.querySelectorAll('img').forEach(img => {
+                const actualSrc = img.getAttribute('src') || img.getAttribute('data-src') || img.currentSrc;
+                if (actualSrc) img.src = actualSrc;
+                img.loading = 'eager';
+                img.decoding = 'async';
+            });
+
+            // Ensure styles for clean display & print
+            pageClone.classList.add('std-page');
+            pageClone.setAttribute('data-clean-page', index + 1);
+            pageClone.style.display = 'block';
+            pageClone.style.visibility = 'visible';
+            pageClone.style.opacity = '1';
+            pageClone.style.filter = 'none';
+            pageClone.style.webkitFilter = 'none';
+
+            // Ensure dimensions match original
+            const origStyle = window.getComputedStyle(pf);
+            if (origStyle.width && origStyle.width !== 'auto' && parseFloat(origStyle.width) > 0) {
+                pageClone.style.width = origStyle.width;
             }
-            
-            const newPage = document.createElement('div');
-            newPage.className = 'std-page';
-            newPage.id = `page-${index + 1}`;
-            newPage.setAttribute('data-page-number', index + 1);
-            
-            newPage.style.width = width + 'px';
-            newPage.style.height = height + 'px';
-
-            // 1. Background Image Layer
-            const originalImg = page.querySelector('img.bi') || page.querySelector('img');
-            if (originalImg) {
-                const bgLayer = document.createElement('div');
-                bgLayer.className = 'layer-bg';
-                const imgClone = originalImg.cloneNode(true);
-                const actualSrc = originalImg.getAttribute('src') || originalImg.getAttribute('data-src') || originalImg.currentSrc;
-                if (actualSrc) imgClone.src = actualSrc;
-                imgClone.loading = "eager";
-                imgClone.decoding = "async";
-                imgClone.style.cssText = 'width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block;';
-                bgLayer.appendChild(imgClone);
-                newPage.appendChild(bgLayer);
-            } else {
-                const biDiv = page.querySelector('.bi, [class*="bg-image"]');
-                if (biDiv) {
-                    const comp = window.getComputedStyle(biDiv);
-                    if (comp.backgroundImage && comp.backgroundImage !== 'none') {
-                        const bgLayer = document.createElement('div');
-                        bgLayer.className = 'layer-bg';
-                        const divClone = biDiv.cloneNode(true);
-                        divClone.style.cssText = 'width: 100%; height: 100%; position: absolute; top: 0; left: 0; background-size: cover; background-position: top center;';
-                        bgLayer.appendChild(divClone);
-                        newPage.appendChild(bgLayer);
-                    }
-                }
+            if (origStyle.height && origStyle.height !== 'auto' && parseFloat(origStyle.height) > 0) {
+                pageClone.style.height = origStyle.height;
             }
 
-            // 2. Full Vector Text Layer (Formulas, characters, formatting intact)
-            const originalPc = page.querySelector('.pc');
-            if (originalPc) {
-                const textLayer = document.createElement('div');
-                textLayer.className = 'layer-text';
-                const pcClone = deepCloneWithStyles(originalPc, SCALE_FACTOR, HEIGHT_SCALE_DIVISOR);
-                
-                pcClone.querySelectorAll('img').forEach(img => img.style.display = 'none');
-                textLayer.appendChild(pcClone);
-                newPage.appendChild(textLayer);
-            }
-
-            viewerContainer.appendChild(newPage);
+            viewerContainer.appendChild(pageClone);
             successCount++;
         });
 

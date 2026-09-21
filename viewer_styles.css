@@ -81,48 +81,13 @@ body.clean-mode-active > *:not(#clean-viewer-container):not(#std-control-bar) {
 
 .std-page {
     position: relative !important; 
-    background-color: white;
+    background-color: white !important; 
     box-shadow: 0 10px 30px rgba(0,0,0,0.25); 
-    margin-bottom: 24px;
+    margin: 0 auto 24px auto !important; 
     display: block !important; 
     overflow: hidden !important; 
     border-radius: 4px;
-}
-
-.layer-bg { 
-    position: absolute; 
-    top: 0; 
-    left: 0; 
-    width: 100%; 
-    height: 100%; 
-    z-index: 1; 
-    pointer-events: none; 
-}
-
-.layer-bg img { 
-    width: 100%; 
-    height: 100%; 
-    object-fit: cover; 
-    object-position: top center; 
-    display: block; 
-}
-
-.layer-text { 
-    position: absolute; 
-    top: 0; 
-    left: 0; 
-    width: 100%; 
-    height: 100%; 
-    z-index: 10; 
-    overflow: visible !important; 
-}
-
-.layer-text .pc, 
-.layer-text .pc * { 
-    transform: none !important; 
-    overflow: visible !important; 
-    max-width: none !important; 
-    max-height: none !important; 
+    border: none !important;
 }
 
 /* Print Rules */
