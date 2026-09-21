@@ -1,0 +1,44 @@
+html, body {
+    overflow: auto !important;
+    height: auto !important;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+}
+
+/* Paywall, banners, and upgrade overlays */
+#upgrade-overlay,
+.banner-wrapper,
+[class*="paywall"],
+[class*="overlay"],
+[data-test-selector*="paywall"],
+[data-test-selector*="banner"],
+.viewer-overlay,
+.premium_banner,
+#page-container-wrapper + div,
+.advertisement,
+.ad-banner,
+div[id*="ad-"],
+div[class*="ad-"] {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    z-index: -9999 !important;
+}
+
+/* Ensure document contents and pages stay visible and unblurred */
+.pf, .pc, #document-wrapper, div[data-page-index] {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    filter: none !important;
+    -webkit-filter: none !important;
+}
+
+/* Remove CSS blur from pages */
+.blurred,
+.blurred-page,
+[class*="blur"] {
+    filter: none !important;
+    -webkit-filter: none !important;
+    opacity: 1 !important;
+}

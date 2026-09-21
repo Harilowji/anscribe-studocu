@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Studocu Cleaner Pro",
+  "version": "2.0.0",
+  "description": "Công cụ tối ưu học tập Studocu: Tự động cuộn nạp trang, bypass làm mờ & xuất file PDF trực tiếp không cần hộp thoại in.",
+  "permissions": [
+    "cookies",
+    "scripting",
+    "activeTab",
+    "downloads"
+  ],
+  "host_permissions": [
+    "*://*.studocu.com/*",
+    "*://*.studocu.vn/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Studocu Cleaner Pro v2.0",
+    "default_icon": {
+      "16": "assets/icon16.png",
+      "48": "assets/icon48.png",
+      "128": "assets/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "assets/icon16.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.studocu.com/*", "*://*.studocu.vn/*"],
+      "css": ["custom_style.css"],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "viewer_styles.css",
+        "libs/pdf-lib.min.js"
+      ],
+      "matches": ["*://*.studocu.com/*", "*://*.studocu.vn/*"]
+    }
+  ]
+}
