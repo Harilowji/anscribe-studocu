@@ -1,4 +1,7 @@
-// UI Utilities
+// Studocu Cleaner Pro v2.0 - Core Engine
+// Developed by Harilowji
+
+// DOM Elements
 const statusText = document.getElementById('status-text');
 const statusBar = document.getElementById('status');
 const progressContainer = document.getElementById('progress-container');
@@ -10,6 +13,7 @@ const directDownloadBtn = document.getElementById('directDownloadBtn');
 const cleanPrintBtn = document.getElementById('cleanPrintBtn');
 const clearCookiesBtn = document.getElementById('clearCookiesBtn');
 
+// Status & Progress Helpers
 function setStatus(msg, type = 'normal') {
     if (statusText) statusText.innerText = msg;
     if (statusBar) {
@@ -22,8 +26,9 @@ function setStatus(msg, type = 'normal') {
 function showProgress(label, percent) {
     if (progressContainer) progressContainer.classList.remove('hidden');
     if (progressLabel) progressLabel.innerText = label;
-    if (progressPercent) progressPercent.innerText = `${Math.round(percent)}%`;
-    if (progressBar) progressBar.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+    const p = Math.round(Math.min(100, Math.max(0, percent)));
+    if (progressPercent) progressPercent.innerText = `${p}%`;
+    if (progressBar) progressBar.style.width = `${p}%`;
 }
 
 function hideProgress() {
@@ -36,15 +41,7 @@ function setButtonsDisabled(disabled) {
     if (clearCookiesBtn) clearCookiesBtn.disabled = disabled;
 }
 
-// Listen for progress messages from injected script
-chrome.runtime.onMessage.addListener((message) => {
-    if (message.type === 'STUDOCU_PROGRESS') {
-        showProgress(message.label || 'Đang xử lý...', message.percent || 0);
-        setStatus(message.label || 'Đang xử lý...', 'processing');
-    }
-});
-
-// Helper: Get active tab
+// Check active tab
 async function getActiveTab() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab || !tab.url) {
@@ -56,37 +53,141 @@ async function getActiveTab() {
     return tab;
 }
 
+// Convert image buffer/blob to JPEG bytes via Offscreen Canvas in Extension context
+async function convertBlobToJpgBytes(blob, naturalWidth, naturalHeight) {
+    const imgBitmap = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = naturalWidth || imgBitmap.width;
+    canvas.height = naturalHeight || imgBitmap.height;
+
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(imgBitmap, 0, 0, canvas.width, canvas.height);
+
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    const base64 = dataUrl.split(',')[1];
+    return Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+}
+
 // -------------------------------------------------------------
-// 1. DIRECT PDF DOWNLOAD (Auto-scroll + Image Extract + PDF-Lib)
+// 1. DIRECT PDF DOWNLOAD (Auto-Scroller + Extension PDF Engine)
 // -------------------------------------------------------------
 directDownloadBtn.addEventListener('click', async () => {
     try {
         const tab = await getActiveTab();
         setButtonsDisabled(true);
-        setStatus("Đang khởi tạo thư viện PDF...", "processing");
-        showProgress("Khởi tạo bộ xử lý PDF...", 5);
+        setStatus("Đang quét tài liệu & nạp các trang...", "processing");
+        showProgress("Bắt đầu cuộn nạp trang...", 5);
 
-        // Inject PDF-Lib
-        await chrome.scripting.executeScript({
-            target: { tabId: tab.id },
-            files: ["libs/pdf-lib.min.js"]
-        });
-
-        // Execute In-Page Downloader
+        // Step 1: Run in-page scraper to lazy-load and collect image sources
         const results = await chrome.scripting.executeScript({
             target: { tabId: tab.id },
-            func: inPageDirectDownloadRunner
+            func: inPageScraperRunner
         });
 
         const res = results && results[0] ? results[0].result : null;
-        if (res && res.success) {
-            showProgress("Tải hoàn tất!", 100);
-            setStatus(`Thành công! Đã tạo PDF (${res.pageCount} trang).`, "normal");
-            setTimeout(hideProgress, 4000);
-        } else {
-            setStatus(res && res.error ? res.error : "Không thể tạo PDF.", "error");
-            hideProgress();
+        if (!res || !res.success) {
+            throw new Error(res && res.error ? res.error : "Không thể quét được trang tài liệu.");
         }
+
+        const { title, pages } = res;
+        if (!pages || pages.length === 0) {
+            throw new Error("Không tìm thấy hình ảnh trang nào.");
+        }
+
+        setStatus(`Tìm thấy ${pages.length} trang. Đang tải và ghép PDF...`, "processing");
+        showProgress("Khởi tạo file PDF...", 35);
+
+        // Step 2: Assemble PDF using PDFLib inside Extension Context
+        if (typeof PDFLib === 'undefined' || !PDFLib.PDFDocument) {
+            throw new Error("Thư viện PDF-Lib chưa sẵn sàng.");
+        }
+
+        const pdfDoc = await PDFLib.PDFDocument.create();
+        let successCount = 0;
+
+        for (let i = 0; i < pages.length; i++) {
+            const page = pages[i];
+            const pageNum = i + 1;
+            const progress = 35 + Math.round((pageNum / pages.length) * 55);
+            showProgress(`Đang xử lý trang ${pageNum}/${pages.length}...`, progress);
+
+            try {
+                // Fetch image directly in extension context (no CORS restrictions with host_permissions)
+                const response = await fetch(page.src);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                
+                const blob = await response.blob();
+                const naturalWidth = page.width || 800;
+                const naturalHeight = page.height || 1130;
+
+                let embeddedImage;
+                if (blob.type === 'image/jpeg' || page.src.toLowerCase().endsWith('.jpg') || page.src.toLowerCase().endsWith('.jpeg')) {
+                    const buffer = await blob.arrayBuffer();
+                    embeddedImage = await pdfDoc.embedJpg(buffer).catch(async () => {
+                        const jpgBytes = await convertBlobToJpgBytes(blob, naturalWidth, naturalHeight);
+                        return pdfDoc.embedJpg(jpgBytes);
+                    });
+                } else if (blob.type === 'image/png' || page.src.toLowerCase().endsWith('.png')) {
+                    const buffer = await blob.arrayBuffer();
+                    embeddedImage = await pdfDoc.embedPng(buffer).catch(async () => {
+                        const jpgBytes = await convertBlobToJpgBytes(blob, naturalWidth, naturalHeight);
+                        return pdfDoc.embedJpg(jpgBytes);
+                    });
+                } else {
+                    // WebP or other formats: convert via canvas
+                    const jpgBytes = await convertBlobToJpgBytes(blob, naturalWidth, naturalHeight);
+                    embeddedImage = await pdfDoc.embedJpg(jpgBytes);
+                }
+
+                const pdfPage = pdfDoc.addPage([naturalWidth, naturalHeight]);
+                pdfPage.drawImage(embeddedImage, {
+                    x: 0,
+                    y: 0,
+                    width: naturalWidth,
+                    height: naturalHeight
+                });
+
+                successCount++;
+            } catch (err) {
+                console.warn(`Bỏ qua trang ${pageNum} do lỗi tải:`, err);
+            }
+        }
+
+        if (successCount === 0) {
+            throw new Error("Không thể tải về bất kỳ ảnh trang nào.");
+        }
+
+        showProgress("Đang xuất file...", 95);
+        const pdfBytes = await pdfDoc.save();
+        const pdfBlob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const downloadUrl = URL.createObjectURL(pdfBlob);
+        const filename = `${title}.pdf`;
+
+        // Trigger download
+        if (chrome.downloads && chrome.downloads.download) {
+            await chrome.downloads.download({
+                url: downloadUrl,
+                filename: filename,
+                saveAs: false
+            });
+        } else {
+            const a = document.createElement('a');
+            a.href = downloadUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => {
+                document.body.removeChild(a);
+                URL.revokeObjectURL(downloadUrl);
+            }, 10000);
+        }
+
+        showProgress("Tải hoàn tất!", 100);
+        setStatus(`Thành công! Đã xuất file PDF (${successCount}/${pages.length} trang).`, "normal");
+        setTimeout(hideProgress, 4000);
+
     } catch (e) {
         setStatus("Lỗi: " + e.message, "error");
         hideProgress();
@@ -95,134 +196,81 @@ directDownloadBtn.addEventListener('click', async () => {
     }
 });
 
-// Runner executed in tab context for direct PDF download
-async function inPageDirectDownloadRunner() {
-    function sendProgress(label, percent) {
-        chrome.runtime.sendMessage({
-            type: 'STUDOCU_PROGRESS',
-            label: label,
-            percent: percent
-        }).catch(() => {});
-    }
-
+// In-Page Scraper: Auto-scrolls smoothly and extracts high-res image sources
+async function inPageScraperRunner() {
     try {
-        const docTitle = (document.title || "Studocu_Document")
+        const title = (document.title || "Studocu_Document")
             .replace(/[\/\\:*?"<>|]/g, "_")
             .replace(/\s+/g, " ")
             .trim();
 
-        // 1. Auto-scroll to load all lazy-loaded pages
-        sendProgress("Đang tự động cuộn nạp toàn bộ trang...", 10);
-        
-        let initialPages = document.querySelectorAll('div[data-page-index], .pf');
-        let maxScrollHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
-        let currentScroll = 0;
-        const step = 650;
-        
-        while (currentScroll < maxScrollHeight) {
-            window.scrollBy(0, step);
-            currentScroll += step;
-            await new Promise(r => setTimeout(r, 120));
-            maxScrollHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
-            const progress = 10 + Math.min(30, (currentScroll / maxScrollHeight) * 30);
-            sendProgress("Đang nạp các trang tài liệu...", progress);
+        // 1. Auto-scroll with human-like jittering to trigger lazy-load
+        const scrollContainer = document.querySelector('#viewer-wrapper') || document.documentElement || document.body;
+        let lastHeight = 0;
+        let noChangeCount = 0;
+
+        for (let i = 0; i < 40; i++) {
+            const currentHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
+            const randomStep = 550 + Math.floor(Math.random() * 200);
+            window.scrollBy(0, randomStep);
+
+            if (currentHeight === lastHeight) {
+                noChangeCount++;
+                if (noChangeCount >= 4) break; // Reached bottom
+            } else {
+                noChangeCount = 0;
+            }
+
+            lastHeight = currentHeight;
+            const randomDelay = 130 + Math.floor(Math.random() * 100);
+            await new Promise(r => setTimeout(r, randomDelay));
         }
 
         window.scrollTo(0, 0);
-        await new Promise(r => setTimeout(r, 600));
+        await new Promise(r => setTimeout(r, 400));
 
-        // 2. Identify all valid pages
-        let pages = Array.from(document.querySelectorAll('div[data-page-index]'));
-        if (pages.length === 0) {
-            pages = Array.from(document.querySelectorAll('.pf'));
+        // 2. Scan all page containers
+        let pageNodes = Array.from(document.querySelectorAll('div[data-page-index]'));
+        if (pageNodes.length === 0) {
+            pageNodes = Array.from(document.querySelectorAll('.pf, .page'));
         }
 
-        if (pages.length === 0) {
+        if (pageNodes.length === 0) {
             return { success: false, error: "Không tìm thấy trang tài liệu nào trên trang này." };
         }
 
-        sendProgress(`Tìm thấy ${pages.length} trang. Đang xử lý ảnh...`, 45);
+        // 3. Extract image metadata
+        const pages = [];
+        pageNodes.forEach((node, index) => {
+            const img = node.querySelector('img.bi') || node.querySelector('img');
+            if (!img || !img.src) return;
 
-        // 3. Initialize PDFDocument
-        if (typeof PDFLib === 'undefined' || !PDFLib.PDFDocument) {
-            return { success: false, error: "Không thể nạp thư viện PDF-Lib." };
-        }
-
-        const pdfDoc = await PDFLib.PDFDocument.create();
-        let processedPages = 0;
-
-        for (let i = 0; i < pages.length; i++) {
-            const pageEl = pages[i];
-            const pageNum = i + 1;
-            const progress = 45 + Math.round((pageNum / pages.length) * 45);
-            sendProgress(`Đang xử lý trang ${pageNum}/${pages.length}...`, progress);
-
-            // Find image element
-            const img = pageEl.querySelector('img.bi') || pageEl.querySelector('img');
-            if (!img || !img.src) {
-                continue;
+            let cleanSrc = img.src;
+            // Attempt to unblur CDN URLs if blur path exists
+            if (cleanSrc.includes('/blurred/')) {
+                cleanSrc = cleanSrc.replace('/blurred/', '/');
             }
 
-            // Draw image to offscreen canvas to get clean JPEG bytes
-            const canvas = document.createElement('canvas');
-            const naturalWidth = img.naturalWidth || img.clientWidth || 800;
-            const naturalHeight = img.naturalHeight || img.clientHeight || 1130;
-            canvas.width = naturalWidth;
-            canvas.height = naturalHeight;
+            const width = img.naturalWidth || node.clientWidth || 800;
+            const height = img.naturalHeight || node.clientHeight || 1130;
 
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, naturalWidth, naturalHeight);
-            
-            try {
-                ctx.drawImage(img, 0, 0, naturalWidth, naturalHeight);
-            } catch (err) {
-                // If CORS fails on canvas drawImage, attempt fetch as blob
-                const imgBlob = await fetch(img.src).then(r => r.blob());
-                const imgBitmap = await createImageBitmap(imgBlob);
-                ctx.drawImage(imgBitmap, 0, 0, naturalWidth, naturalHeight);
-            }
-
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-            const base64Data = dataUrl.split(',')[1];
-            const imageBytes = Uint8Array.from(atob(base64Data), c => c.charCodeAt(0));
-
-            const embeddedJpg = await pdfDoc.embedJpg(imageBytes);
-            const pdfPage = pdfDoc.addPage([naturalWidth, naturalHeight]);
-            pdfPage.drawImage(embeddedJpg, {
-                x: 0,
-                y: 0,
-                width: naturalWidth,
-                height: naturalHeight
+            pages.push({
+                index: index + 1,
+                src: cleanSrc,
+                width: width,
+                height: height
             });
+        });
 
-            processedPages++;
+        if (pages.length === 0) {
+            return { success: false, error: "Tài liệu chưa tải xong ảnh hoặc bị bảo vệ đặc biệt." };
         }
 
-        if (processedPages === 0) {
-            return { success: false, error: "Không thể trích xuất ảnh trang nào." };
-        }
-
-        sendProgress("Đang đóng gói file PDF...", 95);
-
-        // 4. Save and download PDF
-        const pdfBytes = await pdfDoc.save();
-        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-        const downloadUrl = URL.createObjectURL(blob);
-        
-        const a = document.createElement('a');
-        a.href = downloadUrl;
-        a.download = `${docTitle}.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        
-        setTimeout(() => {
-            document.body.removeChild(a);
-            URL.revokeObjectURL(downloadUrl);
-        }, 10000);
-
-        sendProgress("Hoàn thành!", 100);
-        return { success: true, pageCount: processedPages };
+        return {
+            success: true,
+            title: title,
+            pages: pages
+        };
 
     } catch (err) {
         return { success: false, error: err.message };
@@ -230,7 +278,7 @@ async function inPageDirectDownloadRunner() {
 }
 
 // -------------------------------------------------------------
-// 2. CLEAN PRINT VIEWER (Enhanced with floating toolbar & escape)
+// 2. ENHANCED CLEAN PRINT VIEWER
 // -------------------------------------------------------------
 cleanPrintBtn.addEventListener('click', async () => {
     try {
@@ -238,19 +286,17 @@ cleanPrintBtn.addEventListener('click', async () => {
         setButtonsDisabled(true);
         setStatus("Đang thiết lập chế độ in sạch...", "processing");
 
-        // Inject viewer styles
         await chrome.scripting.insertCSS({
             target: { tabId: tab.id },
             files: ["viewer_styles.css"]
         });
 
-        // Run enhanced clean viewer
         await chrome.scripting.executeScript({
             target: { tabId: tab.id },
             func: runEnhancedCleanViewer
         });
 
-        setStatus("Đã mở chế độ in sạch trên trang.", "normal");
+        setStatus("Đã mở chế độ in sạch.", "normal");
     } catch (e) {
         setStatus("Lỗi: " + e.message, "error");
     } finally {
@@ -258,8 +304,7 @@ cleanPrintBtn.addEventListener('click', async () => {
     }
 });
 
-function runEnhancedCleanViewer() {
-    // Remove existing if already present
+async function runEnhancedCleanViewer() {
     const existingViewer = document.getElementById('clean-viewer-container');
     if (existingViewer) existingViewer.remove();
     const existingToolbar = document.getElementById('std-control-bar');
@@ -273,7 +318,7 @@ function runEnhancedCleanViewer() {
 
     document.body.classList.add('clean-mode-active');
 
-    // Create Floating Control Toolbar
+    // Floating toolbar
     const toolbar = document.createElement('div');
     toolbar.id = 'std-control-bar';
     toolbar.innerHTML = `
@@ -296,7 +341,7 @@ function runEnhancedCleanViewer() {
         toolbar.remove();
     };
 
-    // Build clean viewer
+    // Clean Container
     const viewerContainer = document.createElement('div');
     viewerContainer.id = 'clean-viewer-container';
 
@@ -321,7 +366,6 @@ function runEnhancedCleanViewer() {
         newPage.style.width = width + 'px';
         newPage.style.height = height + 'px';
 
-        // Layer background image
         const img = page.querySelector('img.bi') || page.querySelector('img');
         if (img) {
             const bgLayer = document.createElement('div');
@@ -332,7 +376,6 @@ function runEnhancedCleanViewer() {
             newPage.appendChild(bgLayer);
         }
 
-        // Layer text if present
         const originalPc = page.querySelector('.pc');
         if (originalPc) {
             const textLayer = document.createElement('div');
@@ -348,31 +391,41 @@ function runEnhancedCleanViewer() {
 
     document.body.appendChild(viewerContainer);
 
+    // Wait for cloned images to decode to prevent blank print pages
+    const imgs = Array.from(viewerContainer.querySelectorAll('img'));
+    await Promise.all(imgs.map(i => i.decode().catch(() => {})));
+
     setTimeout(() => {
         window.print();
-    }, 800);
+    }, 400);
 }
 
 // -------------------------------------------------------------
-// 3. CLEAR COOKIES & UNBLUR
+// 3. TARGETED COOKIE CLEANER & UNBLUR
 // -------------------------------------------------------------
 clearCookiesBtn.addEventListener('click', async () => {
     try {
-        setStatus("Đang xóa cookies Studocu...", "processing");
-        const allCookies = await chrome.cookies.getAll({});
+        setStatus("Đang quét và xóa cookies Studocu...", "processing");
+
+        // Target only Studocu domains to prevent permission errors
+        const [cCom, cVn] = await Promise.all([
+            chrome.cookies.getAll({ domain: "studocu.com" }),
+            chrome.cookies.getAll({ domain: "studocu.vn" })
+        ]);
+
+        const allCookies = [...cCom, ...cVn];
         let count = 0;
-        
+
         for (const cookie of allCookies) {
-            if (cookie.domain.includes('studocu')) {
-                let cleanDomain = cookie.domain.startsWith('.') ? cookie.domain.substring(1) : cookie.domain;
-                const protocol = cookie.secure ? "https:" : "http:";
-                const url = `${protocol}//${cleanDomain}${cookie.path}`;
-                await chrome.cookies.remove({ url: url, name: cookie.name, storeId: cookie.storeId });
-                count++;
-            }
+            const cleanDomain = cookie.domain.replace(/^\./, '');
+            const path = cookie.path.startsWith('/') ? cookie.path : '/' + cookie.path;
+            const protocol = cookie.secure ? "https:" : "http:";
+            const url = `${protocol}//${cleanDomain}${path}`;
+            await chrome.cookies.remove({ url: url, name: cookie.name, storeId: cookie.storeId });
+            count++;
         }
 
-        setStatus(`Đã xóa ${count} cookies. Đang tải lại...`, "normal");
+        setStatus(`Đã xóa ${count} cookies! Đang tải lại trang...`, "normal");
         setTimeout(async () => {
             const tab = await getActiveTab();
             chrome.tabs.reload(tab.id);
