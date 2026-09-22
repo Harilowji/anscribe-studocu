@@ -1,4 +1,4 @@
-// Studocu Cleaner Pro v2.1 (Full-Fidelity Engine)
+// AnScribe Studocu v2.3 (Full-Fidelity Engine)
 // Preserves 100% of Vector Text, Math Formulas, and Background Images
 // Developed by Harilowji
 

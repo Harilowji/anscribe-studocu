@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Studocu Cleaner Pro",
+  "name": "AnScribe Studocu",
   "version": "2.3.0",
-  "description": "Công cụ học tập Studocu Pro: Tự động nạp siêu tốc, xuất PDF sắc nét 100% vector, bypass làm mờ & tích hợp AI tóm tắt, tạo trắc nghiệm.",
+  "description": "Công cụ học tập AnScribe Studocu: Tự động nạp siêu tốc, xuất PDF sắc nét 100% vector, bypass làm mờ & tích hợp AI tóm tắt, tạo trắc nghiệm.",
   "permissions": [
     "cookies",
     "scripting",
@@ -20,7 +20,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Studocu Cleaner Pro v2.3",
+    "default_title": "AnScribe Studocu v2.3",
     "default_icon": {
       "16": "assets/icon16.png",
       "48": "assets/icon48.png",

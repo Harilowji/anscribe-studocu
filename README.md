@@ -1,4 +1,4 @@
-# 📄 Studocu Cleaner Pro v2.3 (Full-Fidelity Vector Engine & AI Co-Pilot)
+# 📄 AnScribe Studocu v2.3 (Full-Fidelity Vector Engine & AI Co-Pilot)
 
 > **Tiện ích mở rộng Chrome Manifest V3: Xuất PDF nguyên vẹn 100% trang cho mọi tài liệu Studocu, bảo toàn tuyệt đối chữ vector, công thức toán học, bảng biểu và ảnh nền gốc, bypass paywall và tích hợp Trợ lý AI (Gemini 2.0 Flash / Groq Llama 3.3) hỗ trợ học tập đỉnh cao.**
 
@@ -29,9 +29,9 @@
 3. Nhấn vào nút **Load unpacked** (Tải tiện ích đã giải nén).
 4. Chọn đúng thư mục:
    ```text
-   D:\Project\02_Ready_For_GitHub\studocu-cleaner-pro
+   D:\Project\02_Ready_For_GitHub\anscribe-studocu
    ```
-5. Tiện ích **Studocu Cleaner Pro** sẽ xuất hiện trên thanh công cụ! Hãy ghim (Pin) icon lên để tiện dùng.
+5. Tiện ích **AnScribe Studocu** sẽ xuất hiện trên thanh công cụ! Hãy ghim (Pin) icon lên để tiện dùng.
 
 ---
 
@@ -70,7 +70,7 @@
 ## 📁 Cấu Trúc Mã Nguồn
 
 ```text
-studocu-cleaner-pro/
+anscribe-studocu/
 ├── manifest.json         # Cấu hình Manifest V3 chuẩn Chrome Web Store
 ├── popup.html            # Giao diện thẻ Tab & Multi-theme Switcher
 ├── popup.css             # Thiết kế hiện đại phong cách Linear/Raycast
