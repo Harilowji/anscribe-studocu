@@ -1,69 +1,60 @@
-# 📄 AnScribe Studocu v2.3 (Full-Fidelity Vector Engine & AI Co-Pilot)
+# 📄 AnScribe Studocu
 
-> **Tiện ích mở rộng Chrome Manifest V3: Xuất PDF nguyên vẹn 100% trang cho mọi tài liệu Studocu, bảo toàn tuyệt đối chữ vector, công thức toán học, bảng biểu và ảnh nền gốc, bypass paywall và tích hợp Trợ lý AI (Gemini 2.0 Flash / Groq Llama 3.3) hỗ trợ học tập đỉnh cao.**
+> **Tiện ích mở rộng Chrome Manifest V3 giúp tải tài liệu Studocu sang PDF nguyên vẹn 100% (Full-Vector & Đồ họa gốc) và tích hợp Trợ lý học tập AI.**
 
----
-
-## 🌟 Những Cải Tiến Vượt Trội Ở Bản Pro v2.3
-
-| Tính năng | Bản Cũ v1.0 (Template) | Bản Pro v2.3 (Full-Fidelity Engine) |
-|---|---|---|
-| **Độ Toàn Vẹn Tài Liệu** | Dễ thiếu trang, mất ảnh nếu cuộn chưa tới | **💯 Cam kết 100% nguyên vẹn**: Không bao giờ sót trang, không trắng trang, giữ trọn vẹn mọi trang từ đầu đến cuối |
-| **Định Vị Bảng & Công Thức** | Chữ dễ lệch khỏi bảng, font lỗi hoặc đè chữ | **📐 Precision Vector Alignment**: Khớp 100% tọa độ ô bảng, bảo toàn ma trận chữ, công thức toán và dấu tiếng Việt |
-| **Cơ Chế Nạp Bù (Hydration)** | Người dùng phải cuộn tay thủ công từng trang | **⚡ Safe Targeted Hydration**: Tự động phát hiện trang thiếu và kích hoạt nạp an toàn, không giật lag, không tháo gỡ DOM |
-| **Bảo Toàn Chữ & Đồ Họa** | Lớp chữ dễ vỡ hạt, font lỗi khi in | **✨ Full-Vector Deep Clone**: Nhân bản chính xác cấu trúc 2 lớp (`.layer-bg` chứa đồ họa + `.layer-text` chứa chữ vector tìm kiếm & copy được) |
-| **Giải Mã Đa Luồng GPU** | Giải mã ảnh tuần tự làm đơ giao diện | **🖼️ Async Parallel Image Decode**: Giải mã ảnh nền bất đồng bộ đa luồng trên GPU, in siêu mượt mà |
-| **Trải Nghiệm Đọc & In** | Làm hỏng web gốc, in xong phải F5 tải lại trang | **🎛️ Floating Control Toolbar**: Thanh điều khiển nổi với nút **In/Lưu PDF** và **Thoát (ESC)** trở về web tức thì |
-| **Trợ Lý Học Tập AI** | Không có | **🤖 AI Study Co-Pilot**: Tích hợp Google Gemini 2.0 Flash & Groq Llama 3.3 giúp tóm tắt cốt lõi và tạo 10 câu trắc nghiệm ôn thi |
-| **Giao Diện & Chủ Đề** | Đơn điệu, không tùy biến | **🎨 Multi-Theme Engine**: 4 bộ giao diện hiện đại phong cách Linear/Raycast (Midnight Navy, Modern Dark, Warm Amber, Studio Slate) |
+[![Chrome Extension](https://img.shields.io/badge/Chrome-Extension%20MV3-blue?logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/)
+[![Version](https://img.shields.io/badge/Version-2.3.0-emerald)]()
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ---
 
-## 🚀 Hướng Dẫn Cài Đặt (Vào Chrome / Edge / Cốc Cốc / Brave)
+## ✨ Tính Năng Nổi Bật
 
-1. Mở trình duyệt, truy cập:
+- **💯 Xuất PDF nguyên vẹn 100%**: Tự động tải đủ tất cả các trang, cam kết không sót trang, không trắng trang.
+- **✨ Giữ nguyên chữ Vector**: Toàn bộ nội dung văn bản có thể bôi đen, tìm kiếm (`Ctrl + F`) và sao chép dễ dàng.
+- **📐 Chuẩn xác tọa độ**: Giữ nguyên vị trí các bảng biểu, công thức toán học, hình vẽ và dấu tiếng Việt.
+- **⚡ Nạp bù thông minh (Hydration)**: Tự động kích hoạt nạp các trang tài liệu chưa kịp tải mà không gây giật lag.
+- **🖨️ Chế độ đọc sạch**: Tự động ẩn toàn bộ quảng cáo, banner che khuất và mở giao diện đọc toàn màn hình.
+- **🤖 Trợ lý AI tích hợp**: Tự động tóm tắt luận điểm cốt lõi và biên soạn 10 câu trắc nghiệm ôn thi (hỗ trợ Gemini & Groq).
+- **🎨 4 Giao diện hiện đại**: Tùy chỉnh màu sắc theo sở thích (Emerald Scholar, Electric Cyan, Warm Paper, Nordic Minimal).
+
+---
+
+## 🚀 Cài Đặt Nhanh
+
+1. Mở trình duyệt (Chrome, Edge, Cốc Cốc, Brave) và truy cập:
    ```text
    chrome://extensions/
    ```
 2. Bật công tắc **Developer mode** (Chế độ cho nhà phát triển) ở góc trên bên phải.
-3. Nhấn vào nút **Load unpacked** (Tải tiện ích đã giải nén).
-4. Chọn đúng thư mục:
+3. Bấm **Load unpacked** (Tải tiện ích đã giải nén) và chọn thư mục:
    ```text
    D:\Project\02_Ready_For_GitHub\anscribe-studocu
    ```
-5. Tiện ích **AnScribe Studocu** sẽ xuất hiện trên thanh công cụ! Hãy ghim (Pin) icon lên để tiện dùng.
+4. Ghim (Pin) icon **AnScribe** lên thanh công cụ để sử dụng thuận tiện.
 
 ---
 
-## 📖 Hướng Dẫn Sử Dụng & Mẹo In PDF Đẹp Nhất
+## 📖 Hướng Dẫn Sử Dụng
 
-### 1. 📄 Tab Tải Tài Liệu (Downloader)
-* **⚡ Tạo file PDF đầy đủ (Full Vector):**
-  * Tiện ích sẽ hiển thị thanh thông báo tiến trình trên màn hình.
-  * Tự động cuộn qua tất cả các trang, kích hoạt nạp nội dung (hydration) cho từng trang.
-  * Tái tạo cấu trúc hai lớp: Lớp ảnh nền gốc + Lớp chữ vector (Searchable & Copyable).
-  * Tự động mở hộp thoại in của trình duyệt.
-* **💡 Lưu ý quan trọng khi lưu PDF trong Chrome:**
-  * **Máy in đích (Destination):** Chọn `Save as PDF` (Lưu dưới dạng PDF).
-  * **Lề (Margins):** Chọn `None` (Không có) để trang in khít 1:1 chuẩn A4.
-  * **Tùy chọn khác (Options):** Tích chọn `Background graphics` (Đồ họa nền) để hiển thị trọn vẹn màu sắc và ảnh nền.
-* **🖨️ Chế Độ Đọc Sạch:**
-  * Dọn sạch toàn bộ banner, quảng cáo và bảng thông báo nâng cấp.
-  * Hiển thị tài liệu liền mạch trên nền tối êm mắt, có thanh công cụ nổi góc trên bên phải.
-  * Bấm `ESC` để thoát về giao diện web gốc mà không cần tải lại trang.
-* **🧹 Làm Mới Phiên (Reset Cookies):**
-  * Xóa nhanh cookies định danh phiên khách của Studocu để mở lại lượt đọc thử.
+### 1. Tải tài liệu về máy (Xuất PDF)
+1. Mở trang tài liệu bất kỳ trên Studocu.
+2. Bấm vào icon **AnScribe** trên thanh tiện ích trình duyệt.
+3. Chọn nút **Tạo file PDF đầy đủ**:
+   - Tiện ích sẽ tự động cuộn và nạp toàn bộ các trang tài liệu.
+   - Khi hoàn tất, hộp thoại in của trình duyệt sẽ tự động xuất hiện.
 
-### 2. 🤖 Tab Trợ Lý AI (AI Study Co-Pilot)
-* **Cách 1: Dùng API Key (Tự Động 100% - Miễn Phí)**
-  * Chọn **Google Gemini 2.0 Flash** hoặc **Groq (Llama 3.3 70B)**.
-  * Bấm vào link *"Nhận Key miễn phí ↗"* để lấy API key (Key lưu cục bộ trên máy bạn).
-  * Bấm **Tóm tắt cốt lõi**: Trích xuất chủ đề, 5 luận điểm chính và công thức quan trọng.
-  * Bấm **Tạo đề ôn thi**: Biên soạn 10 câu trắc nghiệm 4 lựa chọn kèm đáp án giải thích.
-* **Cách 2: Chế Độ Zero-Key (Không Cần API Key)**
-  * Chọn **Zero-Key (Thủ công, không cần API Key)**.
-  * Bấm **Chép văn bản**: Toàn bộ nội dung tài liệu sẽ được copy vào Clipboard.
-  * Mở [ChatGPT](https://chatgpt.com) hoặc [Gemini Web](https://gemini.google.com), nhấn `Ctrl + V` để đặt câu hỏi.
+> [!TIP]
+> **Cài đặt hộp thoại in để file PDF chuẩn đẹp nhất:**
+> - **Máy in đích (Destination):** Chọn `Save as PDF` (Lưu dưới dạng PDF).
+> - **Lề (Margins):** Chọn `None` (Không có) để trang in khít chuẩn A4.
+> - **Tùy chọn khác (Options):** Tích chọn `Background graphics` (Đồ họa nền) để hiển thị đầy đủ hình ảnh và nền gốc.
+
+---
+
+### 2. Trợ lý học tập AI
+- **Sử dụng API Key (Tự động):** Nhập Google Gemini Key hoặc Groq Key để tiện ích tự động tóm tắt tài liệu hoặc sinh bộ câu hỏi trắc nghiệm ôn tập.
+- **Chế độ Zero-Key (Không cần Key):** Bấm **Chép văn bản** để copy toàn bộ nội dung tài liệu, sau đó dán (`Ctrl + V`) vào ChatGPT hoặc Gemini Web để hỏi đáp.
 
 ---
 
@@ -71,35 +62,31 @@
 
 ```text
 anscribe-studocu/
-├── manifest.json         # Cấu hình Manifest V3 chuẩn Chrome Web Store
-├── popup.html            # Giao diện thẻ Tab & Multi-theme Switcher
-├── popup.css             # Thiết kế hiện đại phong cách Linear/Raycast
-├── popup.js              # Bộ điều khiển trung tâm, Adaptive Scroller, DOM Cloner & AI
-├── viewer_styles.css     # CSS chế độ in sạch & Thanh điều khiển nổi
-├── custom_style.css      # Content script chống làm mờ & ẩn paywall
-└── assets/
-    ├── icon16.png        # Icon 16x16
-    ├── icon48.png        # Icon 48x48
-    └── icon128.png       # Icon 128x128
+├── manifest.json       # Cấu hình tiện ích chuẩn Manifest V3
+├── popup.html          # Giao diện popup điều khiển
+├── popup.css           # Bộ phong cách và chủ đề màu sắc
+├── popup.js            # Điều khiển cuộn trang, xử lý DOM và gọi AI
+├── viewer_styles.css   # Định dạng giao diện in sạch & thanh công cụ
+├── custom_style.css    # Content script ẩn thành phần che khuất
+└── assets/             # Bộ icon nhận diện (16x16, 48x48, 128x128)
 ```
 
 ---
 
-## 🔒 An Toàn & Bảo Mật Tuyệt Đối
+## 🔒 An Toàn & Bảo Mật
 
-* **100% Client-side Processing:** Xử lý DOM và dựng bản in hoàn toàn cục bộ trên máy tính.
-* **Bảo mật API Key:** Key được lưu trong `chrome.storage.local`, không bao giờ gửi về máy chủ thứ ba.
-* **Quyền hạn tối giản:** Chỉ kích hoạt khi người dùng bấm nút trên trang Studocu.
-
----
-
-## ⚖️ Tuyên Bố Miễn Trừ Trách Nhiệm (Disclaimer)
-
-Công cụ này được phát triển phục vụ mục đích **nghiên cứu khoa học và hỗ trợ học tập cá nhân**. Tác giả không chịu trách nhiệm với bất kỳ hành vi sử dụng cho mục đích thương mại hoặc vi phạm điều khoản dịch vụ của bên thứ ba.
+- **100% Xử lý cục bộ:** Toàn bộ quá trình quét và ghép file diễn ra trên máy cá nhân, không gửi tài liệu qua bất kỳ máy chủ trung gian nào.
+- **Bảo mật API Key:** Khóa API được lưu an toàn trong bộ nhớ máy tính (`chrome.storage.local`).
 
 ---
 
-## 👨‍💻 Tác Giả
+## ⚖️ Tuyên Bố Miễn Trừ Trách Nhiệm
 
-* Developed with ❤️ by **Harilowji** ([GitHub](https://github.com/Harilowji))
-* Giấy phép: [MIT License](LICENSE)
+Tiện ích được phát triển phục vụ mục đích **nghiên cứu học tập cá nhân**. Tác giả không chịu trách nhiệm với bất kỳ hành vi sử dụng cho mục đích thương mại hoặc vi phạm điều khoản dịch vụ của bên thứ ba.
+
+---
+
+## 👨‍💻 Tác Giả & Bản Quyền
+
+- Phát triển bởi **Harilowji** ([GitHub](https://github.com/Harilowji))
+- Phát hành theo giấy phép mã nguồn mở: [MIT License](LICENSE)
