@@ -277,6 +277,10 @@ async function inPageFullFidelityEngine(autoPrint = true) {
                 await new Promise(r => setTimeout(r, 160));
             }
             // CRITICAL: We NEVER call window.scrollTo(0, 0) because that triggers Studocu to unmount pages!
+            const refreshed = Array.from(document.querySelectorAll('div[data-page-index], .pf[id^="pf"], .pf, .page'));
+            if (refreshed.length >= pages.length) {
+                pages = refreshed;
+            }
         }
 
         updateToast(`✨ Đang xử lý ${pages.length} trang bản in sắc nét...`);
@@ -376,6 +380,7 @@ async function inPageFullFidelityEngine(autoPrint = true) {
         }
 
         function deepCloneWithStyles(element, scaleFactor, heightScaleDivisor, depth = 0) {
+            if (depth > 60) return element.cloneNode(true);
             const clone = element.cloneNode(false);
             const hasTextClass = element.classList && element.classList.contains('t');
             const hasUnderscoreClass = element.classList && element.classList.contains('_');
@@ -501,12 +506,19 @@ async function inPageFullFidelityEngine(autoPrint = true) {
             if (tb) tb.remove();
             const t = document.getElementById('std-progress-toast');
             if (t) t.remove();
-            window.removeEventListener('keydown', handleKey);
+            if (window.__anscribeKeyHandler) {
+                window.removeEventListener('keydown', window.__anscribeKeyHandler);
+                window.__anscribeKeyHandler = null;
+            }
         }
 
         function handleKey(e) {
             if (e.key === 'Escape') closeCleanViewer();
         }
+        if (window.__anscribeKeyHandler) {
+            window.removeEventListener('keydown', window.__anscribeKeyHandler);
+        }
+        window.__anscribeKeyHandler = handleKey;
         window.addEventListener('keydown', handleKey);
 
         const toolbar = document.createElement('div');
@@ -590,16 +602,18 @@ clearCookiesBtn.addEventListener('click', async () => {
         ]);
 
         const allCookies = [...cCom, ...cVn];
-        let count = 0;
-
-        for (const cookie of allCookies) {
+        const removePromises = allCookies.map(cookie => {
             const cleanDomain = cookie.domain.replace(/^\./, '');
             const path = cookie.path.startsWith('/') ? cookie.path : '/' + cookie.path;
             const protocol = cookie.secure ? "https:" : "http:";
             const url = `${protocol}//${cleanDomain}${path}`;
-            await chrome.cookies.remove({ url: url, name: cookie.name, storeId: cookie.storeId });
-            count++;
-        }
+            return chrome.cookies.remove({ url: url, name: cookie.name, storeId: cookie.storeId })
+                .then(() => 1)
+                .catch(() => 0);
+        });
+
+        const results = await Promise.all(removePromises);
+        const count = results.reduce((acc, v) => acc + v, 0);
 
         setStatus(`Đã xóa ${count} cookies. Đang tải lại...`, "normal");
         setTimeout(async () => {
@@ -623,11 +637,14 @@ async function extractDocumentText() {
         func: () => {
             const textNodes = document.querySelectorAll('.t, .pc span, [class*="text"]');
             let fullText = "";
-            textNodes.forEach(t => {
-                const s = t.innerText || t.textContent || "";
-                if (s.trim()) fullText += s + " ";
-            });
-            return fullText.trim() || document.body.innerText.substring(0, 35000);
+            for (let i = 0; i < textNodes.length; i++) {
+                const s = textNodes[i].innerText || textNodes[i].textContent || "";
+                if (s.trim()) {
+                    fullText += s + " ";
+                    if (fullText.length > 40000) break;
+                }
+            }
+            return fullText.trim() || (document.body.innerText ? document.body.innerText.substring(0, 35000) : "");
         }
     });
 
@@ -766,12 +783,45 @@ aiQuizBtn.addEventListener('click', async () => {
     }
 });
 
+// Safe Clipboard helper with execCommand fallback
+async function copyToClipboardSafe(text) {
+    if (!text) return false;
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+    } catch {
+        // Fallback below
+    }
+
+    try {
+        const textArea = document.createElement("textarea");
+        textArea.value = text;
+        textArea.style.position = "fixed";
+        textArea.style.top = "0";
+        textArea.style.left = "0";
+        textArea.style.opacity = "0";
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        const success = document.execCommand("copy");
+        document.body.removeChild(textArea);
+        return success;
+    } catch {
+        return false;
+    }
+}
+
 // 3. Sao chép nội dung văn bản (Zero-Key)
 aiCopyDocBtn.addEventListener('click', async () => {
     try {
         setStatus("Đang sao chép văn bản...", "processing");
         const docText = await extractDocumentText();
-        await navigator.clipboard.writeText(docText);
+        const copied = await copyToClipboardSafe(docText);
+        if (!copied) {
+            throw new Error("Không thể truy cập Clipboard trình duyệt.");
+        }
 
         displayAiResult("Đã chép vào Clipboard", `Đã copy thành công ${docText.length.toLocaleString()} ký tự!\n\n👉 Bạn có thể mở ChatGPT (chatgpt.com) hoặc Gemini (gemini.google.com), nhấn Ctrl + V để dán và bắt đầu học tập.`);
         setStatus("Đã sao chép vào Clipboard.", "normal");
@@ -785,9 +835,11 @@ if (copyAiResultBtn) {
     copyAiResultBtn.addEventListener('click', async () => {
         const textToCopy = aiResultContent.getAttribute('data-raw') || aiResultContent.innerText;
         if (textToCopy) {
-            await navigator.clipboard.writeText(textToCopy);
-            copyAiResultBtn.innerText = "Đã chép ✓";
-            setTimeout(() => { copyAiResultBtn.innerText = "Sao chép"; }, 2000);
+            const copied = await copyToClipboardSafe(textToCopy);
+            if (copied) {
+                copyAiResultBtn.innerText = "Đã chép ✓";
+                setTimeout(() => { copyAiResultBtn.innerText = "Sao chép"; }, 2000);
+            }
         }
     });
 }

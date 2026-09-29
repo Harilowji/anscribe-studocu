@@ -2,8 +2,10 @@
 
 > **Tiện ích mở rộng Chrome Manifest V3 giúp tải tài liệu Studocu sang PDF nguyên vẹn 100% (Full-Vector & Đồ họa gốc) và tích hợp Trợ lý học tập AI.**
 
+[![CI](https://github.com/Harilowji/anscribe-studocu/actions/workflows/ci.yml/badge.svg)](https://github.com/Harilowji/anscribe-studocu/actions)
 [![Chrome Extension](https://img.shields.io/badge/Chrome-Extension%20MV3-blue?logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/)
 [![Version](https://img.shields.io/badge/Version-2.3.0-emerald)]()
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ---
@@ -63,14 +65,46 @@
 
 ```text
 anscribe-studocu/
-├── manifest.json       # Cấu hình tiện ích chuẩn Manifest V3
-├── popup.html          # Giao diện popup điều khiển
-├── popup.css           # Bộ phong cách và chủ đề màu sắc
-├── popup.js            # Điều khiển cuộn trang, xử lý DOM và gọi AI
-├── viewer_styles.css   # Định dạng giao diện in sạch & thanh công cụ
-├── custom_style.css    # Content script ẩn thành phần che khuất
-└── assets/             # Bộ icon nhận diện (16x16, 48x48, 128x128)
+├── .github/
+│   ├── workflows/ci.yml       # Quy trình kiểm thử tự động GitHub Actions CI
+│   ├── ISSUE_TEMPLATE/        # Mẫu báo lỗi & đề xuất tính năng
+│   └── pull_request_template  # Mẫu checklist gửi Pull Request
+├── manifest.json              # Cấu hình tiện ích chuẩn Manifest V3
+├── popup.html                 # Giao diện popup điều khiển
+├── popup.css                  # Bộ phong cách và chủ đề màu sắc
+├── popup.js                   # Điều khiển cuộn trang, xử lý DOM và gọi AI
+├── viewer_styles.css          # Định dạng giao diện in sạch & thanh công cụ
+├── custom_style.css           # Content script ẩn thành phần che khuất
+├── CONTRIBUTING.md            # Hướng dẫn chi tiết cho Contributor
+├── CODE_OF_CONDUCT.md         # Quy tắc ứng xử cộng đồng
+└── assets/                    # Bộ icon nhận diện (16x16, 48x48, 128x128)
 ```
+
+---
+
+## 🤝 Đóng Góp Phát Triển (Contributing)
+
+AnScribe Studocu là dự án mã nguồn mở vì cộng đồng. Chúng tôi luôn chào đón mọi sự đóng góp từ bạn!
+
+- 🐛 **Tìm thấy lỗi?** Mở ngay một [Bug Report](https://github.com/Harilowji/anscribe-studocu/issues/new?template=bug_report.md).
+- 💡 **Có ý tưởng mới?** Gửi một [Feature Request](https://github.com/Harilowji/anscribe-studocu/issues/new?template=feature_request.md).
+- 🛠️ **Muốn viết code đóng góp?** Đọc kỹ [Hướng Dẫn Đóng Góp (CONTRIBUTING.md)](CONTRIBUTING.md) và [Quy Tắc Ứng Xử (CODE_OF_CONDUCT.md)](CODE_OF_CONDUCT.md).
+
+> [!NOTE]
+> **Các ý tưởng hay đang chờ bạn khám phá (Good First Issues):**
+> - Thêm bộ màu / chủ đề giao diện (Themes) mới cho popup.
+> - Bổ sung thêm API model AI (Claude 3.5 Sonnet, DeepSeek V3, Ollama chạy local).
+> - Đa ngôn ngữ (i18n hỗ trợ song ngữ Anh - Việt).
+
+---
+
+## 👥 Người Đóng Góp (Contributors)
+
+Cảm ơn tất cả các bạn đã đóng góp xây dựng và cải tiến dự án:
+
+<a href="https://github.com/Harilowji/anscribe-studocu/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Harilowji/anscribe-studocu" alt="Contributors" />
+</a>
 
 ---
 
