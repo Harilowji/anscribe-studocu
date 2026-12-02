@@ -685,22 +685,33 @@ async function callAiApi(prompt, systemInstruction = "") {
     }
 
     if (provider === 'gemini') {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${key}`;
-        const resp = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [{ parts: [{ text: (systemInstruction ? systemInstruction + "\n\n" : "") + prompt }] }]
-            })
+        const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'];
+        const payload = JSON.stringify({
+            contents: [{ parts: [{ text: (systemInstruction ? systemInstruction + "\n\n" : "") + prompt }] }]
         });
+        let lastError = null;
 
-        if (!resp.ok) {
+        for (const model of models) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
+            const resp = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: payload
+            });
+
+            if (resp.ok) {
+                const data = await resp.json();
+                return data.candidates?.[0]?.content?.parts?.[0]?.text || "Không nhận được phản hồi từ AI.";
+            }
+
             const errJson = await resp.json().catch(() => ({}));
-            throw new Error(`Lỗi Gemini (${resp.status}): ${errJson.error?.message || resp.statusText}`);
+            lastError = new Error(`Lỗi Gemini (${resp.status}): ${errJson.error?.message || resp.statusText}`);
+            if (resp.status === 401 || resp.status === 403) {
+                throw lastError;
+            }
         }
 
-        const data = await resp.json();
-        return data.candidates?.[0]?.content?.parts?.[0]?.text || "Không nhận được phản hồi từ AI.";
+        throw lastError || new Error('Không thể kết nối tới Gemini API.');
     }
 
     if (provider === 'groq') {
