@@ -32,4 +32,9 @@ jobs:
       - name: Validate JavaScript Syntax
         run: |
           node --check popup.js
-          echo "✅ popup.js syntax checked with 0 errors."
+          node --check js/ai.js
+          node --check js/markdown.js
+          node --check js/pdf-engine.js
+
+      - name: Run Unit Tests
+        run: node --test tests/studocu.test.mjs

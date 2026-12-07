@@ -31,7 +31,7 @@
 2. Bật công tắc **Developer mode** (Chế độ cho nhà phát triển) ở góc trên bên phải.
 3. Bấm **Load unpacked** (Tải tiện ích đã giải nén) và chọn thư mục:
    ```text
-   D:\Project\01_My_GitHub_Repos\anscribe-studocu
+   <path-to-repo>/anscribe-studocu
    ```
    *(Hoặc tải từ GitHub: `git clone https://github.com/Harilowji/anscribe-studocu.git`)*
 4. Ghim (Pin) icon **AnScribe** lên thanh công cụ để sử dụng thuận tiện.
