@@ -105,24 +105,32 @@ export async function callAiApi({ provider, apiKey, prompt, systemInstruction = 
 
         for (const model of GEMINI_MODELS) {
             const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-            const resp = await fetchImpl(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-goog-api-key': key
-                },
-                body: payload
-            });
+            try {
+                const resp = await fetchImpl(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-goog-api-key': key
+                    },
+                    body: payload
+                });
 
-            if (resp.ok) {
-                const data = await resp.json();
-                return data.candidates?.[0]?.content?.parts?.[0]?.text || 'Không nhận được phản hồi từ AI.';
-            }
+                if (resp.ok) {
+                    const data = await resp.json();
+                    return data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Không nhận được phản hồi từ AI.';
+                }
 
-            const errJson = await resp.json().catch(() => ({}));
-            lastError = new Error(`Lỗi Gemini (${resp.status}): ${errJson.error?.message || resp.statusText}`);
-            if (resp.status === 401 || resp.status === 403) {
-                throw lastError;
+                const errJson = await resp.json().catch(() => ({}));
+                lastError = new Error(`Lỗi Gemini (${resp.status}): ${errJson.error?.message || resp.statusText}`);
+                if (resp.status === 401 || resp.status === 403) {
+                    lastError.fatal = true;
+                    throw lastError;
+                }
+            } catch (err) {
+                if (err && err.fatal) {
+                    throw err;
+                }
+                lastError = err instanceof Error ? err : new Error(String(err));
             }
         }
 

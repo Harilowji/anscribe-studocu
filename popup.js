@@ -94,9 +94,9 @@ aiProviderSelect.addEventListener('change', () => {
 
 function updateAiProviderUI() {
     const provider = aiProviderSelect.value;
-    const config = PROVIDER_CONFIG[provider];
+    const config = PROVIDER_CONFIG[provider] || PROVIDER_CONFIG.gemini;
 
-    if (provider === 'zero-key') {
+    if (provider === 'zero-key' || !config) {
         apiKeyGroup.style.display = 'none';
     } else {
         apiKeyGroup.style.display = 'block';
@@ -104,9 +104,13 @@ function updateAiProviderUI() {
         getKeyLink.innerText = config.hint;
         apiKeyInput.placeholder = config.placeholder;
 
-        chrome.storage.local.get([config.storageKey], (res) => {
-            apiKeyInput.value = res[config.storageKey] || '';
-        });
+        if (config.storageKey) {
+            chrome.storage.local.get([config.storageKey], (res) => {
+                if (aiProviderSelect.value === provider) {
+                    apiKeyInput.value = res[config.storageKey] || '';
+                }
+            });
+        }
     }
 }
 
@@ -219,8 +223,12 @@ clearCookiesBtn.addEventListener('click', async () => {
 
         setStatus(`Đã xóa ${count} cookies. Đang tải lại...`, "normal");
         setTimeout(async () => {
-            const tab = await getActiveTab();
-            chrome.tabs.reload(tab.id);
+            try {
+                const tab = await getActiveTab();
+                chrome.tabs.reload(tab.id);
+            } catch (err) {
+                setStatus(`Đã xóa ${count} cookies (${err.message}).`, "normal");
+            }
         }, 800);
     } catch (e) {
         setStatus("Lỗi: " + e.message, "error");
@@ -383,6 +391,7 @@ aiCopyDocBtn.addEventListener('click', async () => {
 
 if (copyAiResultBtn) {
     copyAiResultBtn.addEventListener('click', async () => {
+        if (!aiResultContent) return;
         const textToCopy = aiResultContent.getAttribute('data-raw') || aiResultContent.innerText;
         if (textToCopy) {
             const copied = await copyToClipboardSafe(textToCopy);

@@ -39,6 +39,7 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
             const imgs = Array.from(container.querySelectorAll('.layer-bg img'));
             if (imgs.length === 0) return;
 
+            const cleanups = [];
             const waitSingleImage = (img) => new Promise((resolve) => {
                 const decodeAndResolve = () => {
                     if (typeof img.decode === 'function') {
@@ -53,20 +54,32 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
                     return;
                 }
 
-                const onSettled = () => {
+                const cleanup = () => {
                     img.removeEventListener('load', onSettled);
                     img.removeEventListener('error', onSettled);
+                };
+                const onSettled = () => {
+                    cleanup();
                     decodeAndResolve();
                 };
 
+                cleanups.push(cleanup);
                 img.addEventListener('load', onSettled, { once: true });
                 img.addEventListener('error', onSettled, { once: true });
             });
 
-            await Promise.race([
-                Promise.all(imgs.map(waitSingleImage)),
-                new Promise((resolve) => setTimeout(resolve, timeoutMs))
-            ]);
+            let timerId = null;
+            try {
+                await Promise.race([
+                    Promise.all(imgs.map(waitSingleImage)),
+                    new Promise((resolve) => {
+                        timerId = setTimeout(resolve, timeoutMs);
+                    })
+                ]);
+            } finally {
+                if (timerId !== null) clearTimeout(timerId);
+                cleanups.forEach((fn) => fn());
+            }
         }
 
         // 1. Collect pages currently in DOM
@@ -97,7 +110,13 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
                 await new Promise(r => setTimeout(r, 160));
             }
             // CRITICAL: We NEVER call window.scrollTo(0, 0) because that triggers Studocu to unmount pages!
-            const refreshed = Array.from(document.querySelectorAll('div[data-page-index], .pf[id^="pf"], .pf, .page'));
+            let refreshed = Array.from(document.querySelectorAll('div[data-page-index]'));
+            if (refreshed.length === 0) {
+                refreshed = Array.from(document.querySelectorAll('.pf[id^="pf"], .pf, .page'));
+            }
+            refreshed = refreshed.filter((el, idx, arr) =>
+                arr.indexOf(el) === idx && !arr.some((other) => other !== el && other.contains(el))
+            );
             if (refreshed.length >= pages.length) {
                 pages = refreshed;
             }
@@ -132,12 +151,14 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
                 }
             });
 
+            const extractCssUnit = (rawVal) => rawVal.trim().replace(/^[-+]?(?:\d+\.?\d*|\.\d+)/, '').trim();
+
             const widthValue = computedStyle.getPropertyValue('width');
             if (widthValue && widthValue !== 'none' && widthValue !== 'auto') {
                 if (shouldScaleWidth) {
                     const numValue = parseFloat(widthValue);
                     if (!isNaN(numValue) && numValue > 0) {
-                        const unit = widthValue.replace(numValue.toString(), '');
+                        const unit = extractCssUnit(widthValue);
                         styleString += `width: ${numValue / widthScaleDivisor}${unit} !important; `;
                     } else {
                         styleString += `width: ${widthValue} !important; `;
@@ -152,7 +173,7 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
                 if (shouldScaleHeight) {
                     const numValue = parseFloat(heightValue);
                     if (!isNaN(numValue) && numValue > 0) {
-                        const unit = heightValue.replace(numValue.toString(), '');
+                        const unit = extractCssUnit(heightValue);
                         styleString += `height: ${numValue / heightScaleDivisor}${unit} !important; `;
                     } else {
                         styleString += `height: ${heightValue} !important; `;
@@ -168,7 +189,7 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
                     const numValue = parseFloat(value);
                     if (!isNaN(numValue)) {
                         if (shouldScaleMargin && numValue !== 0) {
-                            const unit = value.replace(numValue.toString(), '');
+                            const unit = extractCssUnit(value);
                             styleString += `${prop}: ${numValue / marginScaleDivisor}${unit} !important; `;
                         } else {
                             styleString += `${prop}: ${value} !important; `;
@@ -182,7 +203,7 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
                 if (value && value !== 'none' && value !== 'auto' && value !== 'normal') {
                     const numValue = parseFloat(value);
                     if (!isNaN(numValue) && numValue !== 0) {
-                        const unit = value.replace(numValue.toString(), '');
+                        const unit = extractCssUnit(value);
                         styleString += `${prop}: ${numValue / scaleFactor}${unit} !important; `;
                     } else {
                         styleString += `${prop}: ${value} !important; `;
@@ -238,10 +259,17 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
 
         // 4. Remove paywalls, overlays, and banners
         document.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], [data-test-selector*="paywall"], .viewer-overlay, .premium_banner, .advertisement, .ad-banner').forEach(el => {
+            if (el.id === 'std-progress-toast' || el.querySelector('div[data-page-index], .pf, .pc')) {
+                return;
+            }
             el.remove();
         });
 
         // 5. Clean existing viewer container if any
+        if (window.__anscribePrintTimer) {
+            clearTimeout(window.__anscribePrintTimer);
+            window.__anscribePrintTimer = null;
+        }
         const existingViewer = document.getElementById('clean-viewer-container');
         if (existingViewer) existingViewer.remove();
         const existingToolbar = document.getElementById('std-control-bar');
@@ -318,7 +346,13 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
         document.body.appendChild(viewerContainer);
 
         // Floating Toolbar
+        let viewerClosed = false;
         function closeCleanViewer() {
+            viewerClosed = true;
+            if (window.__anscribePrintTimer) {
+                clearTimeout(window.__anscribePrintTimer);
+                window.__anscribePrintTimer = null;
+            }
             document.body.classList.remove('clean-mode-active');
             const v = document.getElementById('clean-viewer-container');
             if (v) v.remove();
@@ -366,9 +400,14 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
             updateToast(`🖼️ Đang tải & giải mã hình nền (${successCount} trang)...`);
             await waitForBgImages(viewerContainer, 3500);
             if (toast) toast.remove();
-            setTimeout(() => {
-                window.print();
-            }, 150);
+            if (!viewerClosed && viewerContainer.isConnected) {
+                window.__anscribePrintTimer = setTimeout(() => {
+                    window.__anscribePrintTimer = null;
+                    if (!viewerClosed && viewerContainer.isConnected) {
+                        window.print();
+                    }
+                }, 150);
+            }
         } else {
             if (toast) toast.remove();
         }
