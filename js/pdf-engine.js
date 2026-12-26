@@ -6,6 +6,11 @@
  */
 
 export async function inPageFullFidelityEngine(autoPrint = true) {
+    if (window.__anscribeExportRunning) {
+        return { success: false, error: "Đang xử lý xuất tài liệu, vui lòng đợi hoàn tất." };
+    }
+    window.__anscribeExportRunning = true;
+
     try {
         let toast = document.getElementById('std-progress-toast');
         if (!toast) {
@@ -82,16 +87,33 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
             }
         }
 
-        // 1. Collect pages currently in DOM
-        let pages = Array.from(document.querySelectorAll('div[data-page-index]'));
-        if (pages.length === 0) {
-            pages = Array.from(document.querySelectorAll('.pf[id^="pf"], .pf, .page'));
-        }
+        // 1. Collect unique top-level pages currently in DOM with resilient selector fallbacks
+        const collectUniquePages = () => {
+            const existingClean = document.getElementById('clean-viewer-container');
+            const selectors = [
+                'div[data-page-index]',
+                'section[data-page-index]',
+                '[data-test-selector="document-page"]',
+                '.pf[id^="pf"], .pf, .page'
+            ];
+            for (const sel of selectors) {
+                const raw = Array.from(document.querySelectorAll(sel)).filter(
+                    (el) => !existingClean || !existingClean.contains(el)
+                );
+                if (raw.length > 0) {
+                    return raw.filter((el, idx, arr) =>
+                        arr.indexOf(el) === idx && !arr.some((other) => other !== el && other.contains(el))
+                    );
+                }
+            }
+            return [];
+        };
+
+        let pages = collectUniquePages();
 
         if (pages.length === 0) {
             if (toast) toast.remove();
-            alert("⚠️ Không tìm thấy trang nào.\n(Hãy cuộn chuột xuống để web tải nội dung tài liệu trước khi bấm tải!)");
-            return { success: false, error: "Không tìm thấy trang tài liệu." };
+            return { success: false, error: "Không tìm thấy trang nào. Hãy cuộn chuột xuống để web tải nội dung tài liệu trước khi bấm tải." };
         }
 
         // 2. Safe hydration for missing pages without ever jumping back to 0
@@ -110,13 +132,7 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
                 await new Promise(r => setTimeout(r, 160));
             }
             // CRITICAL: We NEVER call window.scrollTo(0, 0) because that triggers Studocu to unmount pages!
-            let refreshed = Array.from(document.querySelectorAll('div[data-page-index]'));
-            if (refreshed.length === 0) {
-                refreshed = Array.from(document.querySelectorAll('.pf[id^="pf"], .pf, .page'));
-            }
-            refreshed = refreshed.filter((el, idx, arr) =>
-                arr.indexOf(el) === idx && !arr.some((other) => other !== el && other.contains(el))
-            );
+            const refreshed = collectUniquePages();
             if (refreshed.length >= pages.length) {
                 pages = refreshed;
             }
@@ -202,8 +218,8 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
                 const value = computedStyle.getPropertyValue(prop);
                 if (value && value !== 'none' && value !== 'auto' && value !== 'normal') {
                     const numValue = parseFloat(value);
-                    if (!isNaN(numValue) && numValue !== 0) {
-                        const unit = extractCssUnit(value);
+                    const unit = extractCssUnit(value);
+                    if (!isNaN(numValue) && numValue !== 0 && unit) {
                         styleString += `${prop}: ${numValue / scaleFactor}${unit} !important; `;
                     } else {
                         styleString += `${prop}: ${value} !important; `;
@@ -259,7 +275,12 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
 
         // 4. Remove paywalls, overlays, and banners
         document.querySelectorAll('#upgrade-overlay, .banner-wrapper, [class*="paywall"], [class*="overlay"], [data-test-selector*="paywall"], .viewer-overlay, .premium_banner, .advertisement, .ad-banner').forEach(el => {
-            if (el.id === 'std-progress-toast' || el.querySelector('div[data-page-index], .pf, .pc')) {
+            if (
+                el.id === 'std-progress-toast' ||
+                el.id === 'clean-viewer-container' ||
+                el.id === 'std-control-bar' ||
+                el.querySelector('div[data-page-index], section[data-page-index], [data-test-selector="document-page"], .pf, .pc')
+            ) {
                 return;
             }
             el.remove();
@@ -375,26 +396,69 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
         window.__anscribeKeyHandler = handleKey;
         window.addEventListener('keydown', handleKey);
 
+        const SVG_NS = 'http://www.w3.org/2000/svg';
+        const makeSvgIcon = (shapes) => {
+            const svg = document.createElementNS(SVG_NS, 'svg');
+            svg.setAttribute('width', '14');
+            svg.setAttribute('height', '14');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('fill', 'none');
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '2');
+            svg.setAttribute('aria-hidden', 'true');
+            for (const [tag, attrs] of shapes) {
+                const node = document.createElementNS(SVG_NS, tag);
+                for (const [k, v] of Object.entries(attrs)) {
+                    node.setAttribute(k, v);
+                }
+                svg.appendChild(node);
+            }
+            return svg;
+        };
+
         const toolbar = document.createElement('div');
         toolbar.id = 'std-control-bar';
-        toolbar.innerHTML = `
-            <span class="toolbar-hint">💡 Chọn "Lề: Không có" (Margins: None) khi in</span>
-            <button id="std-print-trigger">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                In / Lưu PDF
-            </button>
-            <button id="std-close-trigger" class="btn-close">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                Thoát (ESC)
-            </button>
-        `;
+
+        const hintSpan = document.createElement('span');
+        hintSpan.className = 'toolbar-hint';
+        hintSpan.textContent = '💡 Chọn "Lề: Không có" (Margins: None) khi in';
+
+        const printBtn = document.createElement('button');
+        printBtn.id = 'std-print-trigger';
+        printBtn.type = 'button';
+        printBtn.appendChild(makeSvgIcon([
+            ['polyline', { points: '6 9 6 2 18 2 18 9' }],
+            ['path', { d: 'M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2' }],
+            ['rect', { x: '6', y: '14', width: '12', height: '8' }]
+        ]));
+        printBtn.appendChild(document.createTextNode(' In / Lưu PDF'));
+
+        const closeBtn = document.createElement('button');
+        closeBtn.id = 'std-close-trigger';
+        closeBtn.type = 'button';
+        closeBtn.className = 'btn-close';
+        closeBtn.appendChild(makeSvgIcon([
+            ['line', { x1: '18', y1: '6', x2: '6', y2: '18' }],
+            ['line', { x1: '6', y1: '6', x2: '18', y2: '18' }]
+        ]));
+        closeBtn.appendChild(document.createTextNode(' Thoát (ESC)'));
+
+        toolbar.append(hintSpan, printBtn, closeBtn);
         document.body.appendChild(toolbar);
 
-        document.getElementById('std-print-trigger').onclick = async () => {
-            await waitForBgImages(viewerContainer, 2500);
-            window.print();
+        printBtn.onclick = async () => {
+            if (printBtn.disabled) return;
+            printBtn.disabled = true;
+            try {
+                await waitForBgImages(viewerContainer, 2500);
+                if (!viewerClosed && viewerContainer.isConnected) {
+                    window.print();
+                }
+            } finally {
+                printBtn.disabled = false;
+            }
         };
-        document.getElementById('std-close-trigger').onclick = closeCleanViewer;
+        closeBtn.onclick = closeCleanViewer;
 
         if (autoPrint) {
             updateToast(`🖼️ Đang tải & giải mã hình nền (${successCount} trang)...`);
@@ -417,7 +481,9 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
     } catch (err) {
         const t = document.getElementById('std-progress-toast');
         if (t) t.remove();
-        return { success: false, error: err.message };
+        return { success: false, error: err && err.message ? err.message : String(err) };
+    } finally {
+        window.__anscribeExportRunning = false;
     }
 }
 

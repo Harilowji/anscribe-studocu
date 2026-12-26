@@ -15,8 +15,8 @@
     "*://*.cloudfront.net/*",
     "*://*.studocuusercontent.com/*",
     "*://*.studocucontent.com/*",
-    "*://generativelanguage.googleapis.com/*",
-    "*://api.groq.com/*"
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.groq.com/*"
   ],
   "action": {
     "default_popup": "popup.html",

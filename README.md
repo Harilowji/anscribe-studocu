@@ -72,7 +72,13 @@ anscribe-studocu/
 ├── manifest.json              # Cấu hình tiện ích chuẩn Manifest V3
 ├── popup.html                 # Giao diện popup điều khiển
 ├── popup.css                  # Bộ phong cách và chủ đề màu sắc
-├── popup.js                   # Điều khiển cuộn trang, xử lý DOM và gọi AI
+├── popup.js                   # Giao diện điều khiển popup & điều phối luồng
+├── js/
+│   ├── ai.js                  # Cấu hình AI (Gemini/Groq), trích xuất văn bản & timeout
+│   ├── markdown.js            # Render Markdown an toàn không dùng innerHTML
+│   └── pdf-engine.js          # Động cơ xuất PDF vector 100% nguyên bản
+├── tests/
+│   └── studocu.test.mjs       # Bộ kiểm thử đơn vị (Node test runner)
 ├── viewer_styles.css          # Định dạng giao diện in sạch & thanh công cụ
 ├── custom_style.css           # Content script ẩn thành phần che khuất
 ├── CONTRIBUTING.md            # Hướng dẫn chi tiết cho Contributor

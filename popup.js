@@ -4,11 +4,12 @@
 
 import {
     PROVIDER_CONFIG,
+    isSupportedStudocuUrl,
     truncateDocumentText,
     extractDocumentTextInPage,
     callAiApi
 } from './js/ai.js';
-import { renderCleanMarkdown } from './js/markdown.js';
+import { renderCleanMarkdownToFragment } from './js/markdown.js';
 import { runPdfExport } from './js/pdf-engine.js';
 
 // --- DOM References ---
@@ -38,21 +39,27 @@ const aiResultContent = document.getElementById('aiResultContent');
 const copyAiResultBtn = document.getElementById('copyAiResultBtn');
 
 // --- Initialization & Tab Switching ---
+const VALID_TABS = new Set(['tab-download', 'tab-ai']);
+
+function activateTab(targetId, persist = true) {
+    if (!VALID_TABS.has(targetId)) return;
+    document.querySelectorAll('.tab-btn').forEach(b => {
+        const isActive = b.getAttribute('data-tab') === targetId;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-selected', String(isActive));
+    });
+    document.querySelectorAll('.tab-panel').forEach(p => {
+        p.classList.toggle('active', p.id === targetId);
+    });
+    if (persist) {
+        chrome.storage.local.set({ 'last_active_tab': targetId });
+    }
+}
+
 document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         const targetId = btn.getAttribute('data-tab');
-        document.querySelectorAll('.tab-btn').forEach(b => {
-            b.classList.remove('active');
-            b.setAttribute('aria-selected', 'false');
-        });
-        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-
-        btn.classList.add('active');
-        btn.setAttribute('aria-selected', 'true');
-        const targetPanel = document.getElementById(targetId);
-        if (targetPanel) targetPanel.classList.add('active');
-
-        chrome.storage.local.set({ 'last_active_tab': targetId });
+        activateTab(targetId, true);
     });
 });
 
@@ -74,14 +81,22 @@ document.querySelectorAll('.theme-dot').forEach(dot => {
 });
 
 chrome.storage.local.get(['ai_provider', 'gemini_api_key', 'groq_api_key', 'last_active_tab', 'app_theme'], (data) => {
+    if (chrome.runtime.lastError || !data) {
+        applyTheme('emerald');
+        updateAiProviderUI();
+        return;
+    }
     applyTheme(data.app_theme || 'emerald');
 
-    if (data.ai_provider && aiProviderSelect) {
+    if (
+        data.ai_provider &&
+        aiProviderSelect &&
+        Object.prototype.hasOwnProperty.call(PROVIDER_CONFIG, data.ai_provider)
+    ) {
         aiProviderSelect.value = data.ai_provider;
     }
-    if (data.last_active_tab) {
-        const tabBtn = document.querySelector(`.tab-btn[data-tab="${data.last_active_tab}"]`);
-        if (tabBtn) tabBtn.click();
+    if (VALID_TABS.has(data.last_active_tab)) {
+        activateTab(data.last_active_tab, false);
     }
     updateAiProviderUI();
 });
@@ -106,6 +121,7 @@ function updateAiProviderUI() {
 
         if (config.storageKey) {
             chrome.storage.local.get([config.storageKey], (res) => {
+                if (chrome.runtime.lastError || !res) return;
                 if (aiProviderSelect.value === provider) {
                     apiKeyInput.value = res[config.storageKey] || '';
                 }
@@ -154,7 +170,7 @@ async function getActiveTab() {
     if (!tab || !tab.url) {
         throw new Error("Không tìm thấy tab hiện tại.");
     }
-    if (!tab.url.includes("studocu.com") && !tab.url.includes("studocu.vn")) {
+    if (!isSupportedStudocuUrl(tab.url)) {
         throw new Error("Vui lòng mở trang tài liệu trên Studocu để sử dụng.");
     }
     return tab;
@@ -199,8 +215,12 @@ cleanPrintBtn.addEventListener('click', async () => {
 
 // 3. TARGETED COOKIE RESET & UNBLUR
 clearCookiesBtn.addEventListener('click', async () => {
+    setButtonsDisabled(true);
     try {
         setStatus("Đang xóa cookies Studocu...", "processing");
+
+        const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        const studocuTabId = activeTab && isSupportedStudocuUrl(activeTab.url) ? activeTab.id : null;
 
         const [cCom, cVn] = await Promise.all([
             chrome.cookies.getAll({ domain: "studocu.com" }),
@@ -221,17 +241,18 @@ clearCookiesBtn.addEventListener('click', async () => {
         const results = await Promise.all(removePromises);
         const count = results.reduce((acc, v) => acc + v, 0);
 
-        setStatus(`Đã xóa ${count} cookies. Đang tải lại...`, "normal");
-        setTimeout(async () => {
-            try {
-                const tab = await getActiveTab();
-                chrome.tabs.reload(tab.id);
-            } catch (err) {
-                setStatus(`Đã xóa ${count} cookies (${err.message}).`, "normal");
-            }
-        }, 800);
+        if (studocuTabId !== null) {
+            setStatus(`Đã xóa ${count} cookies. Đang tải lại...`, "normal");
+            setTimeout(() => {
+                chrome.tabs.reload(studocuTabId).catch(() => {});
+            }, 600);
+        } else {
+            setStatus(`Đã xóa ${count} cookies Studocu.`, "normal");
+        }
     } catch (e) {
         setStatus("Lỗi: " + e.message, "error");
+    } finally {
+        setButtonsDisabled(false);
     }
 });
 
@@ -256,10 +277,10 @@ async function extractDocumentText() {
 
 function displayAiResult(title, rawContent) {
     if (aiResultBox) aiResultBox.classList.remove('hidden');
-    if (aiResultTitle) aiResultTitle.innerText = title;
+    if (aiResultTitle) aiResultTitle.textContent = title;
     if (aiResultContent) {
         aiResultContent.setAttribute('data-raw', rawContent);
-        aiResultContent.innerHTML = renderCleanMarkdown(rawContent);
+        aiResultContent.replaceChildren(renderCleanMarkdownToFragment(rawContent));
     }
 }
 
@@ -363,6 +384,7 @@ async function copyToClipboardSafe(text) {
 }
 
 aiCopyDocBtn.addEventListener('click', async () => {
+    setButtonsDisabled(true);
     try {
         setStatus("Đang sao chép văn bản...", "processing");
         const { text: docText, truncated, originalLength, maxChars } = await extractDocumentText();
@@ -386,6 +408,8 @@ aiCopyDocBtn.addEventListener('click', async () => {
         );
     } catch (e) {
         setStatus("Lỗi: " + e.message, "error");
+    } finally {
+        setButtonsDisabled(false);
     }
 });
 
