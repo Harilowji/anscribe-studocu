@@ -29,6 +29,7 @@ const clearCookiesBtn = document.getElementById('clearCookiesBtn');
 const aiProviderSelect = document.getElementById('aiProvider');
 const apiKeyGroup = document.getElementById('apiKeyGroup');
 const apiKeyInput = document.getElementById('apiKeyInput');
+const toggleApiKeyBtn = document.getElementById('toggleApiKeyBtn');
 const getKeyLink = document.getElementById('getKeyLink');
 const aiSummarizeBtn = document.getElementById('aiSummarizeBtn');
 const aiQuizBtn = document.getElementById('aiQuizBtn');
@@ -37,6 +38,7 @@ const aiResultBox = document.getElementById('aiResultBox');
 const aiResultTitle = document.getElementById('aiResultTitle');
 const aiResultContent = document.getElementById('aiResultContent');
 const copyAiResultBtn = document.getElementById('copyAiResultBtn');
+const downloadAiResultBtn = document.getElementById('downloadAiResultBtn');
 
 // --- Initialization & Tab Switching ---
 const VALID_TABS = new Set(['tab-download', 'tab-ai']);
@@ -107,9 +109,31 @@ aiProviderSelect.addEventListener('change', () => {
     updateAiProviderUI();
 });
 
+let keySaveTimer = null;
+
+function persistActiveApiKey() {
+    if (keySaveTimer) {
+        clearTimeout(keySaveTimer);
+        keySaveTimer = null;
+    }
+    const provider = aiProviderSelect.value;
+    const config = PROVIDER_CONFIG[provider];
+    if (config && config.storageKey) {
+        chrome.storage.local.set({ [config.storageKey]: apiKeyInput.value.trim() });
+    }
+}
+
 function updateAiProviderUI() {
     const provider = aiProviderSelect.value;
     const config = PROVIDER_CONFIG[provider] || PROVIDER_CONFIG.gemini;
+
+    // Clear immediately so a previous provider's key never leaks across providers
+    apiKeyInput.value = '';
+    apiKeyInput.type = 'password';
+    if (toggleApiKeyBtn) {
+        toggleApiKeyBtn.setAttribute('aria-pressed', 'false');
+        toggleApiKeyBtn.textContent = '👁';
+    }
 
     if (provider === 'zero-key' || !config) {
         apiKeyGroup.style.display = 'none';
@@ -131,12 +155,19 @@ function updateAiProviderUI() {
 }
 
 apiKeyInput.addEventListener('input', () => {
-    const provider = aiProviderSelect.value;
-    const config = PROVIDER_CONFIG[provider];
-    if (config && config.storageKey) {
-        chrome.storage.local.set({ [config.storageKey]: apiKeyInput.value.trim() });
-    }
+    if (keySaveTimer) clearTimeout(keySaveTimer);
+    keySaveTimer = setTimeout(persistActiveApiKey, 180);
 });
+apiKeyInput.addEventListener('blur', persistActiveApiKey);
+
+if (toggleApiKeyBtn) {
+    toggleApiKeyBtn.addEventListener('click', () => {
+        const showing = apiKeyInput.type === 'text';
+        apiKeyInput.type = showing ? 'password' : 'text';
+        toggleApiKeyBtn.setAttribute('aria-pressed', String(!showing));
+        toggleApiKeyBtn.textContent = showing ? '👁' : '🙈';
+    });
+}
 
 // Status & Progress Helpers
 function setStatus(msg, type = 'normal') {
@@ -213,8 +244,34 @@ cleanPrintBtn.addEventListener('click', async () => {
     }
 });
 
-// 3. TARGETED COOKIE RESET & UNBLUR
+// 3. TARGETED COOKIE RESET & UNBLUR (2-step confirmation to prevent accidental session wipe)
+let clearCookiesArmed = false;
+let clearCookiesTimer = null;
+
+function disarmClearCookies() {
+    clearCookiesArmed = false;
+    if (clearCookiesTimer) {
+        clearTimeout(clearCookiesTimer);
+        clearCookiesTimer = null;
+    }
+    const labelNode = clearCookiesBtn?.lastChild;
+    if (labelNode && labelNode.nodeType === Node.TEXT_NODE) {
+        labelNode.textContent = ' Làm mới phiên';
+    }
+}
+
 clearCookiesBtn.addEventListener('click', async () => {
+    if (!clearCookiesArmed) {
+        clearCookiesArmed = true;
+        const labelNode = clearCookiesBtn.lastChild;
+        if (labelNode && labelNode.nodeType === Node.TEXT_NODE) {
+            labelNode.textContent = ' Xác nhận xóa?';
+        }
+        setStatus("Bấm lại 'Xác nhận xóa?' trong 4 giây để xóa cookies Studocu.", "normal");
+        clearCookiesTimer = setTimeout(disarmClearCookies, 4000);
+        return;
+    }
+    disarmClearCookies();
     setButtonsDisabled(true);
     try {
         setStatus("Đang xóa cookies Studocu...", "processing");
@@ -412,6 +469,28 @@ aiCopyDocBtn.addEventListener('click', async () => {
         setButtonsDisabled(false);
     }
 });
+
+if (downloadAiResultBtn) {
+    downloadAiResultBtn.addEventListener('click', () => {
+        if (!aiResultContent) return;
+        const raw = aiResultContent.getAttribute('data-raw') || aiResultContent.innerText;
+        if (!raw) return;
+        const titleSlug = (aiResultTitle?.textContent || 'anscribe-ai-note')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/gi, '-')
+            .replace(/^-+|-+$/g, '') || 'anscribe-ai-note';
+        const blob = new Blob([raw], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${titleSlug}-${new Date().toISOString().slice(0, 10)}.md`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        setStatus("Đã tải xuống ghi chú Markdown (.md).", "normal");
+    });
+}
 
 if (copyAiResultBtn) {
     copyAiResultBtn.addEventListener('click', async () => {

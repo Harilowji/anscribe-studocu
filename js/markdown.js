@@ -101,6 +101,9 @@ export function renderCleanMarkdown(raw) {
             out.push(`<h2 style="margin:12px 0 5px;font-size:13px;color:#dbeafe;">${renderInlineHtml(line.slice(2))}</h2>`);
         } else if (/^\s*[-*]\s+/.test(line)) {
             out.push(`<div style="margin-left:8px;margin-bottom:2px;">• ${renderInlineHtml(line.replace(/^\s*[-*]\s+/, ''))}</div>`);
+        } else if (/^\s*(\d+)\.\s+/.test(line)) {
+            const m = line.match(/^\s*(\d+)\.\s+(.*)$/);
+            out.push(`<div style="margin-left:8px;margin-bottom:3px;"><strong style="color:#93c5fd;">${m[1]}.</strong> ${renderInlineHtml(m[2])}</div>`);
         } else {
             if (out.length > 0 && !out[out.length - 1].endsWith('</div>') && !/<\/h[234]>$/.test(out[out.length - 1])) {
                 out.push('<br>');
@@ -159,6 +162,17 @@ export function renderCleanMarkdownToFragment(raw, doc = document) {
             row.style.cssText = 'margin-left:8px;margin-bottom:2px;';
             row.appendChild(doc.createTextNode('• '));
             appendInlineNodes(row, line.replace(/^\s*[-*]\s+/, ''), doc);
+            fragment.appendChild(row);
+            lastWasBlock = true;
+        } else if (/^\s*(\d+)\.\s+/.test(line)) {
+            const m = line.match(/^\s*(\d+)\.\s+(.*)$/);
+            const row = doc.createElement('div');
+            row.style.cssText = 'margin-left:8px;margin-bottom:3px;';
+            const num = doc.createElement('strong');
+            num.style.color = '#93c5fd';
+            num.textContent = `${m[1]}. `;
+            row.appendChild(num);
+            appendInlineNodes(row, m[2], doc);
             fragment.appendChild(row);
             lastWasBlock = true;
         } else {

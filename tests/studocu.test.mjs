@@ -175,3 +175,19 @@ test('manifest.json declares valid MV3 fields, HTTPS AI hosts, and existing file
         assert.equal(fs.existsSync(path.join(REPO_ROOT, relPath)), true, `Missing manifest asset: ${relPath}`);
     }
 });
+
+
+test('renderCleanMarkdown and renderCleanMarkdownToFragment support numbered lists safely', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = renderCleanMarkdown('1. **Core Topic**\n2. `Formula` <script>x</script>');
+  assert.ok(html.includes('>1.<'));
+  assert.ok(html.includes('>2.<'));
+  assert.ok(!html.includes('<script>'));
+
+  const popupHtml = readFileSync(new URL('../popup.html', import.meta.url), 'utf8');
+  assert.ok(popupHtml.includes('id="toggleApiKeyBtn"'));
+  assert.ok(popupHtml.includes('id="downloadAiResultBtn"'));
+
+  const popupJs = readFileSync(new URL('../popup.js', import.meta.url), 'utf8');
+  assert.equal(/\binnerHTML\b/.test(popupJs), false);
+});

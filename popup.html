@@ -94,7 +94,10 @@
             <label for="apiKeyInput">API Key</label>
             <a id="getKeyLink" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="text-link">Nhận Key miễn phí ↗</a>
           </div>
-          <input type="password" id="apiKeyInput" class="text-input" placeholder="Dán API Key tại đây...">
+          <div class="input-with-action">
+            <input type="password" id="apiKeyInput" class="text-input" placeholder="Dán API Key tại đây...">
+            <button type="button" id="toggleApiKeyBtn" class="btn-eye" title="Hiện / Ẩn API Key" aria-label="Hiện hoặc ẩn API Key" aria-pressed="false">👁</button>
+          </div>
         </div>
       </div>
 
@@ -118,7 +121,10 @@
       <div id="aiResultBox" class="result-box hidden">
         <div class="result-header">
           <span id="aiResultTitle" class="result-title">Kết quả</span>
-          <button id="copyAiResultBtn" class="btn-copy">Sao chép</button>
+          <div class="result-actions">
+            <button type="button" id="downloadAiResultBtn" class="btn-copy" title="Tải về file Markdown">Tải .md</button>
+            <button type="button" id="copyAiResultBtn" class="btn-copy">Sao chép</button>
+          </div>
         </div>
         <div id="aiResultContent" class="result-body"></div>
       </div>

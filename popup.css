@@ -601,3 +601,35 @@ input:checked + .slider:before {
   color: var(--text-dim);
   font-family: var(--font-mono);
 }
+
+
+.input-with-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.input-with-action .text-input {
+  flex: 1;
+}
+
+.btn-eye {
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.btn-eye:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.result-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
