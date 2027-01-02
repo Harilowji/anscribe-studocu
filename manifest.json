@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AnScribe Studocu",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Công cụ học tập AnScribe Studocu: Tự động nạp siêu tốc, xuất PDF sắc nét 100% vector, bypass làm mờ & tích hợp AI tóm tắt, tạo trắc nghiệm.",
   "permissions": [
     "cookies",
@@ -20,7 +20,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "AnScribe Studocu v2.3",
+    "default_title": "AnScribe Studocu v2.4",
     "default_icon": {
       "16": "assets/icon16.png",
       "48": "assets/icon48.png",

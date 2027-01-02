@@ -8,7 +8,10 @@ import {
     MAX_DOC_CHARS,
     GEMINI_MODELS,
     isSupportedStudocuUrl,
+    normalizePageRange,
+    buildStudyPrompt,
     truncateDocumentText,
+    extractDocumentTextInPage,
     callAiApi
 } from '../js/ai.js';
 import {
@@ -16,6 +19,11 @@ import {
     renderCleanMarkdown,
     renderCleanMarkdownToFragment
 } from '../js/markdown.js';
+import {
+    parseTransformScale,
+    inPageFullFidelityEngine
+} from '../js/pdf-engine.js';
+import { slugifyFilename } from '../popup.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -155,9 +163,11 @@ test('callAiApi fails fast on 401 and aborts cleanly on timeout', async () => {
     );
 });
 
-test('manifest.json declares valid MV3 fields, HTTPS AI hosts, and existing files', () => {
+test('manifest.json declares valid MV3 fields, v2.4.0 metadata, HTTPS AI hosts, and existing files', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'manifest.json'), 'utf8'));
     assert.equal(manifest.manifest_version, 3);
+    assert.equal(manifest.version, '2.4.0');
+    assert.equal(manifest.action?.default_title, 'AnScribe Studocu v2.4');
     assert.ok(manifest.host_permissions.includes('https://generativelanguage.googleapis.com/*'));
     assert.ok(manifest.host_permissions.includes('https://api.groq.com/*'));
 
@@ -176,18 +186,162 @@ test('manifest.json declares valid MV3 fields, HTTPS AI hosts, and existing file
     }
 });
 
+test('slugifyFilename converts Vietnamese diacritics and đ/Đ into clean ASCII slugs', () => {
+    assert.equal(slugifyFilename('Tóm tắt cốt lõi'), 'tom-tat-cot-loi');
+    assert.equal(slugifyFilename('Đề thi Đường lối Đảng'), 'de-thi-duong-loi-dang');
+    assert.equal(slugifyFilename('Bộ 10 câu hỏi trắc nghiệm ôn thi'), 'bo-10-cau-hoi-trac-nghiem-on-thi');
+    assert.equal(slugifyFilename('   !!!   '), 'anscribe-ai-note');
+    assert.equal(slugifyFilename(null), 'anscribe-ai-note');
+});
 
-test('renderCleanMarkdown and renderCleanMarkdownToFragment support numbered lists safely', async () => {
-  const { readFileSync } = await import('node:fs');
-  const html = renderCleanMarkdown('1. **Core Topic**\n2. `Formula` <script>x</script>');
-  assert.ok(html.includes('>1.<'));
-  assert.ok(html.includes('>2.<'));
-  assert.ok(!html.includes('<script>'));
+test('normalizePageRange handles blank, partial, inverted, and clamped bounds', () => {
+    // Blank = all pages
+    const all = normalizePageRange(10, '', '');
+    assert.equal(all.valid, true);
+    assert.equal(all.start, 1);
+    assert.equal(all.end, 10);
+    assert.equal(all.startIndex, 0);
+    assert.equal(all.endIndex, 10);
+    assert.equal(all.count, 10);
+    assert.equal(all.isFiltered, false);
 
-  const popupHtml = readFileSync(new URL('../popup.html', import.meta.url), 'utf8');
-  assert.ok(popupHtml.includes('id="toggleApiKeyBtn"'));
-  assert.ok(popupHtml.includes('id="downloadAiResultBtn"'));
+    // Partial bounds
+    const fromMid = normalizePageRange(10, 4, null);
+    assert.equal(fromMid.valid, true);
+    assert.equal(fromMid.start, 4);
+    assert.equal(fromMid.end, 10);
+    assert.equal(fromMid.isFiltered, true);
 
-  const popupJs = readFileSync(new URL('../popup.js', import.meta.url), 'utf8');
-  assert.equal(/\binnerHTML\b/.test(popupJs), false);
+    const upToMid = normalizePageRange(10, undefined, 3);
+    assert.equal(upToMid.valid, true);
+    assert.equal(upToMid.start, 1);
+    assert.equal(upToMid.end, 3);
+    assert.equal(upToMid.isFiltered, true);
+
+    // Inverted
+    const inverted = normalizePageRange(10, 7, 3);
+    assert.equal(inverted.valid, false);
+    assert.ok(inverted.error);
+
+    const invertedOutOfRange = normalizePageRange(10, 15, 12);
+    assert.equal(invertedOutOfRange.valid, false);
+
+    // Clamped
+    const clampedBoth = normalizePageRange(10, -2, 99);
+    assert.equal(clampedBoth.valid, true);
+    assert.equal(clampedBoth.start, 1);
+    assert.equal(clampedBoth.end, 10);
+
+    const clampedHigh = normalizePageRange(10, 15, 20);
+    assert.equal(clampedHigh.valid, true);
+    assert.equal(clampedHigh.start, 10);
+    assert.equal(clampedHigh.end, 10);
+    assert.equal(clampedHigh.count, 1);
+
+    // Zero total
+    const empty = normalizePageRange(0, 1, 2);
+    assert.equal(empty.valid, false);
+});
+
+test('parseTransformScale dynamically parses matrix/matrix3d and falls back cleanly to 4', () => {
+    assert.equal(parseTransformScale('matrix(0.25, 0, 0, 0.25, 0, 0)'), 4);
+    assert.equal(parseTransformScale('matrix(0.5, 0, 0, 0.5, 0, 0)'), 2);
+    assert.equal(parseTransformScale('matrix3d(0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)'), 2);
+    assert.equal(parseTransformScale('matrix(0.1, 0, 0, 0.1, 0, 0)'), 8); // clamped to 8
+    assert.equal(parseTransformScale('matrix(0.04, 0, 0, 0.04, 0, 0)'), 4); // below 0.05 fallback
+    assert.equal(parseTransformScale('matrix(1, 0, 0, 1, 0, 0)'), 4); // not < 1 fallback
+    assert.equal(parseTransformScale('none'), 4);
+    assert.equal(parseTransformScale(''), 4);
+    assert.equal(parseTransformScale('matrix(bad)'), 4);
+    assert.equal(parseTransformScale(null), 4);
+});
+
+test('buildStudyPrompt wraps extracted text in a concise Vietnamese exam-prep prompt', () => {
+    const prompt = buildStudyPrompt('Nội dung chương 2 về xác suất.', { startPage: 3, endPage: 7, totalPages: 20 });
+    assert.ok(prompt.includes('Trang 3–7/20'));
+    assert.ok(prompt.includes('TÓM TẮT TRỌNG TÂM'));
+    assert.ok(prompt.includes('CÔNG THỨC & THUẬT NGỮ'));
+    assert.ok(prompt.includes('10 CÂU TRẮC NGHIỆM'));
+    assert.ok(prompt.includes('Nội dung chương 2 về xác suất.'));
+});
+
+test('extractDocumentTextInPage filters page range and counts scanned image-only pages', () => {
+    const makePage = (text, hasImg) => ({
+        contains: () => false,
+        querySelector(sel) {
+            if (sel === '.pc') {
+                return {
+                    querySelectorAll: () => [],
+                    innerText: text,
+                    textContent: text
+                };
+            }
+            if (sel === 'img.bi, img') {
+                return hasImg ? { tagName: 'IMG' } : null;
+            }
+            return null;
+        },
+        innerText: text,
+        textContent: text
+    });
+
+    const pages = [
+        makePage('Trang 1 có rất nhiều nội dung văn bản vector đầy đủ để trích xuất học tập.', true),
+        makePage('Ảnh scan', true),
+        makePage('Trang 3 cũng chứa nội dung lý thuyết chi tiết về giải tích và ma trận.', false)
+    ];
+
+    const prevDocument = globalThis.document;
+    globalThis.document = {
+        getElementById: () => null,
+        querySelectorAll: (sel) => (sel === 'div[data-page-index]' ? pages : []),
+        querySelector: () => null,
+        body: { innerText: '' }
+    };
+
+    try {
+        const res = extractDocumentTextInPage(2, 3);
+        assert.equal(res.pageCount, 2);
+        assert.equal(res.totalPages, 3);
+        assert.equal(res.startPage, 2);
+        assert.equal(res.endPage, 3);
+        assert.equal(res.scannedPageCount, 1);
+        assert.ok(!res.text.includes('Trang 1'));
+        assert.ok(res.text.includes('Trang 3'));
+    } finally {
+        if (prevDocument === undefined) {
+            delete globalThis.document;
+        } else {
+            globalThis.document = prevDocument;
+        }
+    }
+});
+
+test('injected page functions stay self-contained without module helper references', () => {
+    const engineSrc = inPageFullFidelityEngine.toString();
+    assert.equal(/\bparseTransformScale\b/.test(engineSrc), false);
+    assert.equal(/\bnormalizePageRange\b/.test(engineSrc), false);
+
+    const extractSrc = extractDocumentTextInPage.toString();
+    assert.equal(/\bnormalizePageRange\b/.test(extractSrc), false);
+    assert.equal(/\bMAX_DOC_CHARS\b/.test(extractSrc), false);
+});
+
+test('renderCleanMarkdown, popup.html controls, and popup.js zero-innerHTML invariant', async () => {
+    const { readFileSync } = await import('node:fs');
+    const html = renderCleanMarkdown('1. **Core Topic**\n2. `Formula` <script>x</script>');
+    assert.ok(html.includes('>1.<'));
+    assert.ok(html.includes('>2.<'));
+    assert.ok(!html.includes('<script>'));
+
+    const popupHtml = readFileSync(new URL('../popup.html', import.meta.url), 'utf8');
+    assert.ok(popupHtml.includes('id="toggleApiKeyBtn"'));
+    assert.ok(popupHtml.includes('id="downloadAiResultBtn"'));
+    assert.ok(popupHtml.includes('id="startPageInput"'));
+    assert.ok(popupHtml.includes('id="endPageInput"'));
+    assert.ok(popupHtml.includes('id="pageRangeError"'));
+    assert.ok(popupHtml.includes('id="includeStudyPromptCheckbox"'));
+
+    const popupJs = readFileSync(new URL('../popup.js', import.meta.url), 'utf8');
+    assert.equal(/\binnerHTML\b/.test(popupJs), false);
 });

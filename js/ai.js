@@ -52,6 +52,107 @@ export const PROVIDER_CONFIG = {
 };
 
 /**
+ * Normalizes optional 1-based page range inputs against total page count.
+ * Blank bounds default to 1..total; out-of-range bounds clamp to [1, total];
+ * inverted ranges (start > end) return valid: false.
+ */
+export function normalizePageRange(total, startPage = null, endPage = null) {
+    const safeTotal = Number.isFinite(Number(total)) ? Math.max(0, Math.floor(Number(total))) : 0;
+
+    const parseBound = (val) => {
+        if (val === null || val === undefined) return null;
+        if (typeof val === 'string' && val.trim() === '') return null;
+        const num = Number(val);
+        if (!Number.isFinite(num)) return NaN;
+        return Math.floor(num);
+    };
+
+    const rawStart = parseBound(startPage);
+    const rawEnd = parseBound(endPage);
+
+    if (Number.isNaN(rawStart) || Number.isNaN(rawEnd)) {
+        return {
+            valid: false,
+            start: 0,
+            end: 0,
+            startIndex: 0,
+            endIndex: 0,
+            count: 0,
+            total: safeTotal,
+            isFiltered: false,
+            error: 'Số trang không hợp lệ.'
+        };
+    }
+
+    if (rawStart !== null && rawEnd !== null && rawStart > rawEnd) {
+        return {
+            valid: false,
+            start: 0,
+            end: 0,
+            startIndex: 0,
+            endIndex: 0,
+            count: 0,
+            total: safeTotal,
+            isFiltered: false,
+            error: 'Trang bắt đầu không thể lớn hơn trang kết thúc.'
+        };
+    }
+
+    if (safeTotal === 0) {
+        return {
+            valid: false,
+            start: 0,
+            end: 0,
+            startIndex: 0,
+            endIndex: 0,
+            count: 0,
+            total: 0,
+            isFiltered: false,
+            error: 'Không tìm thấy trang tài liệu nào.'
+        };
+    }
+
+    const start = rawStart === null ? 1 : Math.min(safeTotal, Math.max(1, rawStart));
+    const end = rawEnd === null ? safeTotal : Math.min(safeTotal, Math.max(1, rawEnd));
+
+    return {
+        valid: true,
+        start,
+        end,
+        startIndex: start - 1,
+        endIndex: end,
+        count: end - start + 1,
+        total: safeTotal,
+        isFiltered: start > 1 || end < safeTotal,
+        error: null
+    };
+}
+
+/**
+ * Wraps extracted document text in a concise Vietnamese exam-prep prompt
+ * ready to paste into Gemini / ChatGPT web (Zero-Key workflow).
+ */
+export function buildStudyPrompt(docText, rangeMeta = null) {
+    const rangeLabel = rangeMeta && rangeMeta.startPage && rangeMeta.endPage
+        ? (rangeMeta.totalPages
+            ? ` (Trang ${rangeMeta.startPage}–${rangeMeta.endPage}/${rangeMeta.totalPages})`
+            : ` (Trang ${rangeMeta.startPage}–${rangeMeta.endPage})`)
+        : '';
+
+    return [
+        `Bạn là trợ lý học tập đại học. Dựa vào tài liệu Studocu${rangeLabel} dưới đây, hãy giúp tôi ôn thi bằng Tiếng Việt gồm 3 phần:`,
+        '1. TÓM TẮT TRỌNG TÂM: Các ý cốt lõi cần nắm vững nhất (ngắn gọn, dễ học).',
+        '2. CÔNG THỨC & THUẬT NGỮ: Liệt kê các khái niệm, định nghĩa, công thức quan trọng kèm giải thích súc tích.',
+        '3. 10 CÂU TRẮC NGHIỆM ÔN THI: Mỗi câu gồm 4 lựa chọn A, B, C, D, chỉ rõ đáp án đúng và giải thích ngắn gọn.',
+        '',
+        'Nội dung tài liệu:',
+        '"""',
+        String(docText || '').trim(),
+        '"""'
+    ].join('\n');
+}
+
+/**
  * Truncates extracted document text to maxChars and reports whether truncation occurred.
  */
 export function truncateDocumentText(rawText, maxChars = MAX_DOC_CHARS, reportedLength = null) {
@@ -74,9 +175,45 @@ export function truncateDocumentText(rawText, maxChars = MAX_DOC_CHARS, reported
  * Self-contained page function passed to chrome.scripting.executeScript.
  * Must not reference any external module bindings.
  */
-export function extractDocumentTextInPage() {
+export function extractDocumentTextInPage(startPage = null, endPage = null) {
     const MAX_CAPTURE_CHARS = 40000;
+    const SCANNED_TEXT_THRESHOLD = 30;
     const viewerEl = document.getElementById('clean-viewer-container');
+
+    const parseBound = (val) => {
+        if (val === null || val === undefined) return null;
+        if (typeof val === 'string' && val.trim() === '') return null;
+        const num = Number(val);
+        if (!Number.isFinite(num)) return NaN;
+        return Math.floor(num);
+    };
+
+    const rawStart = parseBound(startPage);
+    const rawEnd = parseBound(endPage);
+    if (Number.isNaN(rawStart) || Number.isNaN(rawEnd)) {
+        return {
+            text: '',
+            originalLength: 0,
+            scannedPageCount: 0,
+            pageCount: 0,
+            totalPages: 0,
+            startPage: null,
+            endPage: null,
+            error: 'Số trang không hợp lệ.'
+        };
+    }
+    if (rawStart !== null && rawEnd !== null && rawStart > rawEnd) {
+        return {
+            text: '',
+            originalLength: 0,
+            scannedPageCount: 0,
+            pageCount: 0,
+            totalPages: 0,
+            startPage: null,
+            endPage: null,
+            error: 'Trang bắt đầu không thể lớn hơn trang kết thúc.'
+        };
+    }
 
     const collectUnique = (selector) => {
         const raw = Array.from(document.querySelectorAll(selector)).filter(
@@ -107,6 +244,7 @@ export function extractDocumentTextInPage() {
 
     let captured = '';
     let originalLength = 0;
+    let scannedPageCount = 0;
     const appendChunk = (chunk) => {
         const clean = chunk ? chunk.replace(/\s+/g, ' ').trim() : '';
         if (!clean) return;
@@ -118,9 +256,18 @@ export function extractDocumentTextInPage() {
         }
     };
 
-    if (pages.length > 0) {
-        for (let i = 0; i < pages.length; i++) {
-            const page = pages[i];
+    const totalPages = pages.length;
+    let rangeStart = null;
+    let rangeEnd = null;
+    let selectedPages = [];
+
+    if (totalPages > 0) {
+        rangeStart = rawStart === null ? 1 : Math.min(totalPages, Math.max(1, rawStart));
+        rangeEnd = rawEnd === null ? totalPages : Math.min(totalPages, Math.max(1, rawEnd));
+        selectedPages = pages.slice(rangeStart - 1, rangeEnd);
+
+        for (let i = 0; i < selectedPages.length; i++) {
+            const page = selectedPages[i];
             const pc = page.querySelector('.pc');
             let pageText = '';
             if (pc) {
@@ -138,14 +285,26 @@ export function extractDocumentTextInPage() {
             } else {
                 pageText = page.innerText || page.textContent || '';
             }
-            appendChunk(pageText);
+
+            const cleanPageText = pageText.replace(/\s+/g, ' ').trim();
+            const hasImage = Boolean(page.querySelector('img.bi, img'));
+            if (hasImage && cleanPageText.length < SCANNED_TEXT_THRESHOLD) {
+                scannedPageCount++;
+            }
+            appendChunk(cleanPageText);
         }
     }
 
-    if (captured.trim()) {
+    const isFiltered = totalPages > 0 && (rangeStart > 1 || rangeEnd < totalPages);
+    if (captured.trim() || (totalPages > 0 && (scannedPageCount > 0 || isFiltered))) {
         return {
             text: captured.trim(),
-            originalLength
+            originalLength,
+            scannedPageCount,
+            pageCount: selectedPages.length,
+            totalPages,
+            startPage: rangeStart,
+            endPage: rangeEnd
         };
     }
 
@@ -158,7 +317,12 @@ export function extractDocumentTextInPage() {
 
     return {
         text: fallbackText.substring(0, MAX_CAPTURE_CHARS),
-        originalLength: fallbackText.length
+        originalLength: fallbackText.length,
+        scannedPageCount: 0,
+        pageCount: 0,
+        totalPages: 0,
+        startPage: null,
+        endPage: null
     };
 }
 

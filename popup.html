@@ -31,7 +31,7 @@
         <button class="theme-dot" data-theme="amber" style="background:#f59e0b;" title="Warm Paper (Hổ phách ấm)"></button>
         <button class="theme-dot" data-theme="nordic" style="background:#e2e8f0;" title="Nordic Minimal (Đen tuyền tối giản)"></button>
       </div>
-      <span class="version-badge">v2.3</span>
+      <span class="version-badge">v2.4</span>
     </div>
   </header>
 
@@ -48,6 +48,18 @@
   </nav>
 
   <main>
+    <!-- Shared Optional Page Range Filter -->
+    <div class="config-card" style="padding:8px 10px;margin-bottom:10px;">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <label for="startPageInput" style="font-size:11.5px;white-space:nowrap;opacity:0.85;">Trang:</label>
+        <input type="number" id="startPageInput" class="text-input" min="1" step="1" inputmode="numeric" placeholder="Từ trang" aria-label="Từ trang" style="width:100%;min-width:0;padding:5px 8px;font-size:12px;">
+        <span style="opacity:0.6;font-size:12px;">–</span>
+        <input type="number" id="endPageInput" class="text-input" min="1" step="1" inputmode="numeric" placeholder="Đến trang" aria-label="Đến trang" style="width:100%;min-width:0;padding:5px 8px;font-size:12px;">
+        <button type="button" id="clearPageRangeBtn" class="btn-copy" title="Xóa khoảng trang (chọn tất cả)" aria-label="Xóa khoảng trang" style="white-space:nowrap;padding:4px 7px;font-size:11px;">Tất cả</button>
+      </div>
+      <div id="pageRangeError" class="hidden" role="alert" style="margin-top:5px;font-size:11px;color:#f87171;"></div>
+    </div>
+
     <!-- TAB 1: DOWNLOADER -->
     <section id="tab-download" class="tab-panel active" role="tabpanel">
       <!-- Primary Action: Full Vector PDF Export (100% Content Intact) -->
@@ -116,6 +128,11 @@
           Chép văn bản
         </button>
       </div>
+
+      <label for="includeStudyPromptCheckbox" style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;cursor:pointer;opacity:0.9;user-select:none;">
+        <input type="checkbox" id="includeStudyPromptCheckbox" style="accent-color:var(--accent, #10b981);cursor:pointer;">
+        <span>Kèm prompt ôn thi (dán thẳng vào Gemini / ChatGPT)</span>
+      </label>
 
       <!-- AI Result Area -->
       <div id="aiResultBox" class="result-box hidden">

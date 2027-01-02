@@ -5,7 +5,32 @@
  * It MUST stay completely self-contained with zero references to module-level imports or bindings.
  */
 
-export async function inPageFullFidelityEngine(autoPrint = true) {
+/**
+ * Pure helper to compute inverse scale factor from CSS computed `transform`
+ * (`matrix(a, b, c, d, tx, ty)` or `matrix3d(...)`).
+ * Clamped to [1, 8]; falls back to `4` when `none` or unreadable.
+ */
+export function parseTransformScale(transformValue, fallback = 4) {
+    if (typeof transformValue !== 'string') return fallback;
+    const trimmed = transformValue.trim();
+    if (!trimmed || trimmed === 'none') return fallback;
+
+    const match = /^(matrix3d|matrix)\(\s*([^)]+)\s*\)$/i.exec(trimmed);
+    if (!match) return fallback;
+
+    const fnName = match[1].toLowerCase();
+    const parts = match[2].split(',').map((s) => Number.parseFloat(s.trim()));
+    const expectedLen = fnName === 'matrix3d' ? 16 : 6;
+    if (parts.length !== expectedLen || parts.some((n) => !Number.isFinite(n))) {
+        return fallback;
+    }
+
+    const a = parts[0];
+    const scale = (a > 0.05 && a < 1) ? (1 / a) : fallback;
+    return Math.min(8, Math.max(1, scale));
+}
+
+export async function inPageFullFidelityEngine(autoPrint = true, startPage = null, endPage = null) {
     if (window.__anscribeExportRunning) {
         return { success: false, error: "Đang xử lý xuất tài liệu, vui lòng đợi hoàn tất." };
     }
@@ -109,14 +134,38 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
             return [];
         };
 
-        let pages = collectUniquePages();
+        let allPages = collectUniquePages();
 
-        if (pages.length === 0) {
+        if (allPages.length === 0) {
             if (toast) toast.remove();
             return { success: false, error: "Không tìm thấy trang nào. Hãy cuộn chuột xuống để web tải nội dung tài liệu trước khi bấm tải." };
         }
 
-        // 2. Safe hydration for missing pages without ever jumping back to 0
+        // Inline page-range normalization (self-contained, no external bindings)
+        const parsePageBound = (val) => {
+            if (val === null || val === undefined) return null;
+            if (typeof val === 'string' && val.trim() === '') return null;
+            const num = Number(val);
+            if (!Number.isFinite(num)) return NaN;
+            return Math.floor(num);
+        };
+        const rawStart = parsePageBound(startPage);
+        const rawEnd = parsePageBound(endPage);
+        if (Number.isNaN(rawStart) || Number.isNaN(rawEnd)) {
+            if (toast) toast.remove();
+            return { success: false, error: "Số trang không hợp lệ." };
+        }
+        if (rawStart !== null && rawEnd !== null && rawStart > rawEnd) {
+            if (toast) toast.remove();
+            return { success: false, error: "Trang bắt đầu không thể lớn hơn trang kết thúc." };
+        }
+
+        let totalPages = allPages.length;
+        let rangeStart = rawStart === null ? 1 : Math.min(totalPages, Math.max(1, rawStart));
+        let rangeEnd = rawEnd === null ? totalPages : Math.min(totalPages, Math.max(1, rawEnd));
+        let pages = allPages.slice(rangeStart - 1, rangeEnd);
+
+        // 2. Safe hydration for missing pages in the selected range without ever jumping back to 0
         const missing = [];
         for (let i = 0; i < pages.length; i++) {
             const p = pages[i];
@@ -126,24 +175,50 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
         }
 
         if (missing.length > 0) {
-            updateToast(`⚡ Đang nạp đủ ${pages.length} trang tài liệu...`);
+            const rangeInfo = (rangeStart > 1 || rangeEnd < totalPages)
+                ? `trang ${rangeStart}–${rangeEnd} (${pages.length} trang)`
+                : `${pages.length} trang tài liệu`;
+            updateToast(`⚡ Đang nạp đủ ${rangeInfo}...`);
             for (let i = 0; i < missing.length; i++) {
                 missing[i].scrollIntoView({ behavior: 'instant', block: 'center' });
                 await new Promise(r => setTimeout(r, 160));
             }
             // CRITICAL: We NEVER call window.scrollTo(0, 0) because that triggers Studocu to unmount pages!
             const refreshed = collectUniquePages();
-            if (refreshed.length >= pages.length) {
-                pages = refreshed;
+            if (refreshed.length >= totalPages) {
+                allPages = refreshed;
+                totalPages = allPages.length;
+                rangeStart = rawStart === null ? 1 : Math.min(totalPages, Math.max(1, rawStart));
+                rangeEnd = rawEnd === null ? totalPages : Math.min(totalPages, Math.max(1, rawEnd));
+                pages = allPages.slice(rangeStart - 1, rangeEnd);
             }
         }
 
         updateToast(`✨ Đang xử lý ${pages.length} trang bản in sắc nét...`);
         await new Promise(r => setTimeout(r, 100));
 
-        // 3. The Proven Deep Clone Engine (with Precision Table Coordinate Fix)
-        const SCALE_FACTOR = 4;
-        const HEIGHT_SCALE_DIVISOR = 4;
+        // 3. The Proven Deep Clone Engine (with Dynamic .pc Scale & Precision Table Coordinate Fix)
+        const DEFAULT_SCALE_FACTOR = 4;
+
+        function detectTransformScale(transformValue) {
+            if (typeof transformValue !== 'string') return DEFAULT_SCALE_FACTOR;
+            const trimmed = transformValue.trim();
+            if (!trimmed || trimmed === 'none') return DEFAULT_SCALE_FACTOR;
+
+            const match = /^(matrix3d|matrix)\(\s*([^)]+)\s*\)$/i.exec(trimmed);
+            if (!match) return DEFAULT_SCALE_FACTOR;
+
+            const fnName = match[1].toLowerCase();
+            const parts = match[2].split(',').map((s) => Number.parseFloat(s.trim()));
+            const expectedLen = fnName === 'matrix3d' ? 16 : 6;
+            if (parts.length !== expectedLen || parts.some((n) => !Number.isFinite(n))) {
+                return DEFAULT_SCALE_FACTOR;
+            }
+
+            const a = parts[0];
+            const scale = (a > 0.05 && a < 1) ? (1 / a) : DEFAULT_SCALE_FACTOR;
+            return Math.min(8, Math.max(1, scale));
+        }
 
         function copyComputedStyle(source, target, scaleFactor, shouldScaleHeight = false, shouldScaleWidth = false, heightScaleDivisor = 4, widthScaleDivisor = 4, shouldScaleMargin = false, marginScaleDivisor = 4) {
             const computedStyle = window.getComputedStyle(source);
@@ -247,7 +322,7 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
                                       element.classList.contains('_') &&
                                       Array.from(element.classList).some(cls => /^_(?:\d+[a-z]*|[a-z]+\d*)$/i.test(cls));
 
-            copyComputedStyle(element, clone, scaleFactor, hasTextClass, hasUnderscoreClass, heightScaleDivisor, 4, shouldScaleMargin, scaleFactor);
+            copyComputedStyle(element, clone, scaleFactor, hasTextClass, hasUnderscoreClass, heightScaleDivisor, scaleFactor, shouldScaleMargin, scaleFactor);
 
             if (element.classList && element.classList.contains('pc')) {
                 clone.style.setProperty('transform', 'none', 'important');
@@ -322,10 +397,11 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
                 }
             }
 
+            const actualPageNumber = rangeStart + index;
             const newPage = document.createElement('div');
             newPage.className = 'std-page';
-            newPage.id = `page-${index + 1}`;
-            newPage.setAttribute('data-page-number', index + 1);
+            newPage.id = `page-${actualPageNumber}`;
+            newPage.setAttribute('data-page-number', actualPageNumber);
             newPage.style.width = width + 'px';
             newPage.style.height = height + 'px';
 
@@ -344,12 +420,14 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
                 newPage.appendChild(bgLayer);
             }
 
-            // Layer 2: Text Layer (Native deep clone with fixed coordinates)
+            // Layer 2: Text Layer (Native deep clone with dynamic per-page scale)
             const originalPc = page.querySelector('.pc');
             if (originalPc) {
                 const textLayer = document.createElement('div');
                 textLayer.className = 'layer-text';
-                const pcClone = deepCloneWithStyles(originalPc, SCALE_FACTOR, HEIGHT_SCALE_DIVISOR);
+                const pcTransform = window.getComputedStyle(originalPc).transform;
+                const pageScale = detectTransformScale(pcTransform);
+                const pcClone = deepCloneWithStyles(originalPc, pageScale, pageScale);
 
                 // Hide background images inside pcClone so they don't cover layer-bg
                 pcClone.querySelectorAll('img').forEach(img => img.style.display = 'none');
@@ -476,7 +554,13 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
             if (toast) toast.remove();
         }
 
-        return { success: true, pageCount: successCount };
+        return {
+            success: true,
+            pageCount: successCount,
+            totalPages,
+            startPage: rangeStart,
+            endPage: rangeEnd
+        };
 
     } catch (err) {
         const t = document.getElementById('std-progress-toast');
@@ -487,7 +571,7 @@ export async function inPageFullFidelityEngine(autoPrint = true) {
     }
 }
 
-export async function runPdfExport(tabId, autoPrint = true) {
+export async function runPdfExport(tabId, autoPrint = true, startPage = null, endPage = null) {
     await chrome.scripting.insertCSS({
         target: { tabId },
         files: ['viewer_styles.css']
@@ -496,7 +580,7 @@ export async function runPdfExport(tabId, autoPrint = true) {
     const results = await chrome.scripting.executeScript({
         target: { tabId },
         func: inPageFullFidelityEngine,
-        args: [autoPrint]
+        args: [autoPrint, startPage, endPage]
     });
 
     const res = results && results[0] ? results[0].result : null;
